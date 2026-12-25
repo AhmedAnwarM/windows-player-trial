@@ -10,7 +10,7 @@ GitHub's Windows machines build it for Intel and ARM, press its buttons with a r
 
 **The answer is yes** (25 December 2026, mpv 0.42, .NET 10, on both kinds of machine):
 
-- The window is on screen in under half a second on Intel, and the first picture follows 1 to 1.5 seconds later, drawn in software.
+- The window is on screen in under half a second on Intel, and the first picture follows 1 to 2 seconds later, drawn in software.
 - Windows' own controls lie over the picture, see-through ones too. The picture follows the window through resizing, full screen and the small window on top.
 - An HEVC 10-bit HDR film with 5.1 sound plays, changes its sound track and jumps. One title follows another in under a second.
 - The program never has more than one connection open, whatever is pressed, and leaves a server that stopped answering at once.

@@ -142,7 +142,7 @@ internal sealed class Steps(MainWindow window, Report report)
         await SaveAsync("film-after-jump");
         await JumpsAsync("jumps in the film", soundChanged: null);
         await JumpsAsync("jumps half a second after changing the sound", soundChanged: 500);
-        // mpv loses the first picture of about one in ten of these, so a player waits as above.
+        // mpv loses the first picture of about one in six of these, so a player waits as above.
         await JumpsAsync("jumps right after changing the sound", soundChanged: 0, mustLand: false);
     }
 

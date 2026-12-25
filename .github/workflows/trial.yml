@@ -59,8 +59,8 @@ jobs:
           Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
           Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost* -ErrorAction SilentlyContinue | Tee-Object -Variable found | Stop-Process -Force
           $found | Format-Table Name, Id
-          Start-Sleep 5 # Windows then opens the Start menu by itself.
-          Get-Process StartMenuExperienceHost, SearchHost -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 5 # Windows then opens the Start menu by itself, and a console asks about Linux.
+          Get-Process StartMenuExperienceHost, SearchHost, WindowsTerminal, wsl -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 3
 
       - name: Run
