@@ -1,24 +1,27 @@
 name: Trial
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
+# Write, only to keep each machine's report in its own branch of this repository.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: trial-${{ github.ref }}
+  group: trial
   cancel-in-progress: true
 
 jobs:
   trial:
-    name: ${{ matrix.runtime }}
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runtime: win-x64, machine: windows-2025, mpv: x86_64, sha: 8e5f77430efc53ef175804ba6618527e3af0448a0dcabf04d3cc72659d1a6fce }
-          - { runtime: win-arm64, machine: windows-11-arm, mpv: aarch64, sha: e5092a8ec0878127fcac2c33d15c566c569bd9dcf13cee4829ae91a2770abbcb }
+          - { name: intel, runtime: win-x64, native: true, machine: windows-2025, mpv: x86_64, sha: 8e5f77430efc53ef175804ba6618527e3af0448a0dcabf04d3cc72659d1a6fce }
+          - { name: intel-not-native, runtime: win-x64, native: false, machine: windows-2025, mpv: x86_64, sha: 8e5f77430efc53ef175804ba6618527e3af0448a0dcabf04d3cc72659d1a6fce }
+          - { name: arm, runtime: win-arm64, native: true, machine: windows-11-arm, mpv: aarch64, sha: e5092a8ec0878127fcac2c33d15c566c569bd9dcf13cee4829ae91a2770abbcb }
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 25
     env:
@@ -45,12 +48,13 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build
-        run: dotnet publish src -c Release -r ${{ matrix.runtime }} -o out/app
+        run: dotnet publish src -c Release -r ${{ matrix.runtime }} -p:PublishAot=${{ matrix.native }} -o out/app
 
       - name: Run
         shell: pwsh
         run: |
           "Program: {0:N0} MB" -f ((Get-ChildItem out/app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          Get-ChildItem out/app -File | Where-Object { $_.Extension -in '.pri', '.xbf', '.exe' } | ForEach-Object { "$($_.Name)  $($_.Length)" }
           $process = Start-Process out/app/PlayerTrial.exe -ArgumentList '--trial', 'out/report' -PassThru
           $null = $process.Handle
           if (-not $process.WaitForExit(240000)) { $process.Kill(); 'The program was still running after 4 minutes.' }
@@ -64,9 +68,14 @@ jobs:
             exit 1
           }
 
-      - uses: actions/upload-artifact@v4
+      # A branch per machine, always one commit: pictures are easier to look at there than in a zip.
+      - name: Keep the report
         if: always()
-        with:
-          name: report-${{ matrix.runtime }}
-          path: out/report
-          if-no-files-found: ignore
+        shell: bash
+        run: |
+          [ -d out/report ] || exit 0
+          cd out/report
+          git init -q -b report
+          git add -A
+          git -c user.name=trial -c user.email=trial@users.noreply.github.com commit -qm "Run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "report:report-${{ matrix.name }}"
