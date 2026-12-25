@@ -1,0 +1,245 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using PlayerTrial.Player;
+using Windows.Graphics;
+
+namespace PlayerTrial.Trial;
+
+/// <summary>Plays both clips, uses the window as a person would, and writes down what the screen shows.</summary>
+internal sealed class Steps(MainWindow window, Report report)
+{
+    private readonly TestServer server = new();
+    private int shots;
+
+    public async Task RunAsync()
+    {
+        try
+        {
+            window.AppWindow.MoveAndResize(new RectInt32(20, 20, 960, 600));
+            Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+            report.Note("machine", $"{DisplayArea.Primary.OuterBounds.Width}x{DisplayArea.Primary.OuterBounds.Height}, scale {window.PicturePanel.CompositionScaleX}, {Environment.ProcessorCount} processors, {Environment.OSVersion.Version}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
+            await TheFirstPictureAsync();
+            await MouseAndKeyboardAsync();
+            await SizesAsync();
+            await FullScreenAndSmallWindowAsync();
+            await FilmAsync();
+            await ManyTitlesAsync();
+            await StuckServerAsync();
+            report.Check("one connection at a time", server.MostAtOnce == 1, $"at most {server.MostAtOnce} open at once, {server.Total} in all");
+        }
+        catch (Exception problem)
+        {
+            report.Fail("the trial stopped", problem.ToString());
+        }
+        var clock = Stopwatch.StartNew();
+        var closed = window.StopAsync();
+        var inTime = await Task.WhenAny(closed, Task.Delay(10_000)) == closed;
+        report.Check("closes", inTime, inTime ? $"mpv closed in {clock.ElapsedMilliseconds} ms" : "mpv did not close in 10 seconds");
+        report.Note("finished", $"{report.Failures} failed");
+        Application.Current.Exit();
+    }
+
+    private async Task TheFirstPictureAsync()
+    {
+        await PlayAsync("channel.ts", "the first picture");
+        report.Note("the first picture", $"{Report.SinceStart:0} ms after the start; {Memory()}");
+        await Task.Delay(1500);
+        var before = Picture();
+        await Task.Delay(700);
+        var after = Picture();
+        await SaveAsync("playing");
+        report.Check("the picture shows and moves", after.Lit() > 0.5 && after.DifferenceFrom(before) > 0.02, $"{after.Lit():P0} lit, {after.DifferenceFrom(before):P0} changed in 0.7 s");
+
+        // Through the half see-through bar: its middle must change with the picture, but stay darker.
+        var bar = Area(window.ControlBar);
+        var strip = new RectInt32(bar.X + bar.Width / 2, bar.Y + bar.Height - 40, bar.Width / 3, 24);
+        var first = Screen.Take(strip);
+        await Task.Delay(1200);
+        var second = Screen.Take(strip);
+        report.Note("the picture moves behind the controls", $"{second.DifferenceFrom(first):P0} changed");
+
+        var button = Screen.Take(Area(window.Pause));
+        var (red, green, blue) = button.At(6, button.Height / 2);
+        report.Check("a control is drawn over the picture", blue > red + 40, $"the button's colour is {red}, {green}, {blue}");
+        report.Note("held ahead", $"{(OneConnection.Latest?.HeldAhead ?? 0) / 1024} KB; decoder {await ReadAsync("hwdec-current")}, output {await ReadAsync("current-vo")}, sound {await ReadAsync("current-ao")}");
+    }
+
+    private async Task MouseAndKeyboardAsync()
+    {
+        await ClickAsync(window.Pause);
+        report.Check("a mouse click pauses", await BecomesAsync("pause", "yes"), "pause button");
+        await Task.Delay(300);
+        var still = Picture();
+        await Task.Delay(500);
+        report.Check("a paused picture stays", Picture() is var later && later.Lit() > 0.5 && later.DifferenceFrom(still) < 0.01, $"{Picture().DifferenceFrom(still):P1} changed");
+        await Screen.PressAsync('K');
+        report.Check("a key plays again", await BecomesAsync("pause", "no"), "K");
+
+        var place = await PlaceAsync();
+        var connections = server.Total;
+        await Screen.PressAsync('L');
+        await Task.Delay(1500);
+        var next = await PlaceAsync();
+        report.Check("a key goes forward 10 seconds", next - place is > 9 and < 20, $"{place:0.0} to {next:0.0} s, {server.Total - connections} new connections");
+    }
+
+    private async Task SizesAsync()
+    {
+        foreach (var (width, height) in new[] { (640, 420), (1000, 700), (520, 700), (960, 600) })
+        {
+            window.AppWindow.Resize(new SizeInt32(width, height));
+            await Task.Delay(900);
+            await FitsAsync($"window {width}x{height}");
+            await SaveAsync($"size-{width}x{height}");
+        }
+        // As a person drags a corner: many sizes in a row, while it plays.
+        for (var step = 0; step < 60; step++)
+        {
+            window.AppWindow.Resize(new SizeInt32(600 + step * 6, 400 + step * 4));
+            await Task.Delay(16);
+        }
+        await Task.Delay(900);
+        await FitsAsync("after 60 sizes in a second");
+    }
+
+    private async Task FullScreenAndSmallWindowAsync()
+    {
+        await Screen.PressAsync('F');
+        await Task.Delay(1500);
+        report.Check("a key opens full screen", window.AppWindow.Presenter.Kind == AppWindowPresenterKind.FullScreen, window.AppWindow.Presenter.Kind.ToString());
+        await FitsAsync("full screen");
+        await SaveAsync("full-screen");
+        await ClickAsync(window.FullScreen);
+        await Task.Delay(1200);
+        report.Check("a click leaves full screen", window.AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen, window.AppWindow.Presenter.Kind.ToString());
+
+        window.AppWindow.SetPresenter(AppWindowPresenterKind.CompactOverlay);
+        window.ControlBar.Visibility = Visibility.Collapsed;
+        await Task.Delay(1200);
+        await FitsAsync("small window on top");
+        await SaveAsync("small-window");
+        window.ControlBar.Visibility = Visibility.Visible;
+        window.AppWindow.SetPresenter(AppWindowPresenterKind.Default);
+        window.AppWindow.MoveAndResize(new RectInt32(20, 20, 960, 600));
+        await Task.Delay(800);
+    }
+
+    private async Task FilmAsync()
+    {
+        await PlayAsync("film.mkv", "a film (HEVC 10-bit HDR, E-AC-3 5.1)");
+        await Task.Delay(1500);
+        await SaveAsync("film");
+        report.Check("the film's picture", Picture().Lit() > 0.5, $"{await ReadAsync("video-params/pixelformat")}, {await ReadAsync("video-params/gamma")}, decoder {await ReadAsync("hwdec-current")}, {await ReadAsync("frame-drop-count")} frames dropped");
+        report.Check("the film's sound", await ReadAsync("audio-codec-name") == "eac3", $"{await ReadAsync("audio-codec-name")}, {await ReadAsync("audio-params/channel-count")} channels, {await ReadAsync("track-list/count")} tracks");
+        window.Player.Command("set", "aid", "2");
+        report.Check("the second sound track", await BecomesAsync("audio-codec-name", "ac3"), await ReadAsync("current-tracks/audio/lang") ?? "none");
+        window.Player.Command("seek", "50", "absolute");
+        await Task.Delay(2500);
+        var place = await PlaceAsync();
+        report.Check("a jump far ahead", place is > 49 and < 56, $"at {place:0.0} s");
+        await SaveAsync("film-after-jump");
+    }
+
+    private async Task ManyTitlesAsync()
+    {
+        var before = Memory();
+        var waits = new List<long>();
+        for (var index = 0; index < 16; index++)
+        {
+            var clock = Stopwatch.StartNew();
+            if (await StartsAsync(index % 2 == 0 ? "channel.ts" : "film.mkv") is { } problem) report.Fail("16 titles in a row", problem);
+            waits.Add(clock.ElapsedMilliseconds);
+        }
+        report.Note("16 titles in a row", $"each started in {waits.Min()} to {waits.Max()} ms; before {before}; after {Memory()}");
+    }
+
+    private async Task StuckServerAsync()
+    {
+        _ = window.Player.PlayAsync(server.Address("stall"));
+        await Task.Delay(1000);
+        var clock = Stopwatch.StartNew();
+        await PlayAsync("channel.ts", "leaving a server that stopped answering");
+        report.Check("leaving a server that stopped answering", clock.ElapsedMilliseconds < 3000, $"the next title showed after {clock.ElapsedMilliseconds} ms");
+
+        var problem = await StartsAsync("missing.ts");
+        report.Check("an address that doesn't exist", problem is not null and not "timeout", problem ?? "it started");
+        await PlayAsync("channel.ts", "after a failure");
+    }
+
+    /// <summary>The picture is drawn at the panel's own size, and something of it is on the screen.</summary>
+    private async Task FitsAsync(string step)
+    {
+        var (width, height) = window.PictureSize;
+        var drawn = $"{await ReadAsync("osd-width")}x{await ReadAsync("osd-height")}";
+        report.Check($"fits: {step}", drawn == $"{width}x{height}" && Picture().Lit() > 0.2, $"panel {width}x{height}, drawn {drawn}, {Picture().Lit():P0} lit");
+    }
+
+    private async Task PlayAsync(string file, string step)
+    {
+        if (await StartsAsync(file) is { } problem) report.Fail(step, problem);
+    }
+
+    private async Task<string?> StartsAsync(string file)
+    {
+        var started = window.Player.PlayAsync(server.Address(file));
+        return await Task.WhenAny(started, Task.Delay(15_000)) == started ? await started : "timeout";
+    }
+
+    private Task<string?> ReadAsync(string property) => Task.Run(() => window.Player.Read(property));
+
+    private async Task<double> PlaceAsync() =>
+        double.TryParse(await ReadAsync("time-pos"), CultureInfo.InvariantCulture, out var seconds) ? seconds : -1;
+
+    private async Task<bool> BecomesAsync(string property, string value)
+    {
+        for (var attempt = 0; attempt < 40; attempt++)
+        {
+            if (await ReadAsync(property) == value) return true;
+            await Task.Delay(50);
+        }
+        return false;
+    }
+
+    private Task ClickAsync(FrameworkElement element)
+    {
+        var area = Area(element);
+        return Screen.ClickAsync(area.X + area.Width / 2, area.Y + area.Height / 2);
+    }
+
+    /// <summary>The part of the picture above the controls.</summary>
+    private Screen.Shot Picture()
+    {
+        var area = Area(window.PicturePanel);
+        area.Height = Math.Max(40, window.ControlBar.Visibility == Visibility.Visible ? Area(window.ControlBar).Y - area.Y : area.Height);
+        return Screen.Take(area);
+    }
+
+    private RectInt32 Area(FrameworkElement element)
+    {
+        var scale = window.PicturePanel.CompositionScaleX;
+        var place = element.TransformToVisual(window.PicturePanel).TransformPoint(default);
+        var origin = new PointInt32();
+        ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(window), ref origin);
+        return new RectInt32(
+            origin.X + (int)(place.X * scale), origin.Y + (int)(place.Y * scale),
+            Math.Max(1, (int)(element.ActualWidth * scale)), Math.Max(1, (int)(element.ActualHeight * scale)));
+    }
+
+    private async Task SaveAsync(string name)
+    {
+        var window = this.window.AppWindow;
+        await Screen.Take(new RectInt32(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height))
+            .SaveAsync(report.PathOf($"{++shots:00}-{name}.png"));
+    }
+
+    private static string Memory()
+    {
+        using var process = Process.GetCurrentProcess();
+        return $"{process.WorkingSet64 >> 20} MB in use, {process.PrivateMemorySize64 >> 20} MB its own";
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32")]
+    private static extern bool ClientToScreen(nint window, ref PointInt32 point);
+}

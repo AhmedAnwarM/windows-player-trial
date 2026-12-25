@@ -1,0 +1,75 @@
+name: Trial
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    name: ${{ matrix.runtime }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: win-x64, machine: windows-2025, mpv: x86_64 }
+          - { runtime: win-arm64, machine: windows-11-arm, mpv: aarch64 }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 25
+    env:
+      MPV_VERSION: v0.42.0
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download mpv (LGPL)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = (gh release view $env:MPV_VERSION -R mpv-player/mpv --json assets | ConvertFrom-Json).assets
+          $assets | ForEach-Object { "$($_.name)  $($_.size)  $($_.digest)" }
+          $pick = @($assets | Where-Object { $_.name -match 'libmpv' -and $_.name -match 'lgpl' -and $_.name -match '${{ matrix.mpv }}' -and $_.name -match '\.(zip|7z)$' })
+          if ($pick.Count -ne 1) { throw "Expected one LGPL libmpv, found: $($pick.name -join ', ')" }
+          gh release download $env:MPV_VERSION -R mpv-player/mpv -p $pick[0].name -D download
+          7z x "download/$($pick[0].name)" -ounpacked | Out-Null
+          Get-ChildItem unpacked -Recurse -File | ForEach-Object { "$($_.FullName)  $($_.Length)" }
+          New-Item -ItemType Directory lib/${{ matrix.runtime }} | Out-Null
+          Copy-Item (Get-ChildItem unpacked -Recurse -Filter libmpv-2.dll).FullName lib/${{ matrix.runtime }}/
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet publish src -c Release -r ${{ matrix.runtime }} -o out/app
+
+      - name: Run
+        shell: pwsh
+        run: |
+          "Program: {0:N0} MB" -f ((Get-ChildItem out/app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          $process = Start-Process out/app/PlayerTrial.exe -ArgumentList '--trial', 'out/report' -PassThru
+          $null = $process.Handle
+          if (-not $process.WaitForExit(240000)) { $process.Kill(); 'The program was still running after 4 minutes.' }
+          if (Test-Path out/report/report.md) {
+            Get-Content out/report/report.md
+            Get-Content out/report/report.md >> $env:GITHUB_STEP_SUMMARY
+          }
+          "Exit code: {0} (0x{0:X8})" -f $process.ExitCode
+          if ($process.ExitCode -ne 0) {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.runtime }}
+          path: out/report
+          if-no-files-found: ignore
