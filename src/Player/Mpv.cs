@@ -33,11 +33,13 @@ internal sealed unsafe class Mpv
             // The picture stays while nothing plays, and between two titles.
             ("force-window", "immediate"), ("idle", "yes"), ("keep-open", "yes"),
             // Windows' controls and our keys, not mpv's.
-            ("osc", "no"), ("input-default-bindings", "no"), ("ytdl", "no"), ("load-scripts", "no"),
+            ("input-default-bindings", "no"),
         })
         {
             Check(mpv_set_option_string(handle, name, value), name);
         }
+        // Only a build with scripts knows these, and may not be one.
+        foreach (var name in new[] { "osc", "ytdl", "load-scripts" }) _ = mpv_set_option_string(handle, name, "no");
         if (log is not null) Check(mpv_request_log_messages(handle, "v"), "log");
         Check(mpv_stream_cb_add_ro(handle, Scheme, 0, &Open), "stream");
         Check(mpv_initialize(handle), "start");

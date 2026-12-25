@@ -51,6 +51,19 @@ public sealed partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
+        try
+        {
+            await StartAsync();
+        }
+        catch (Exception problem) when (report is not null)
+        {
+            report.Fail("the player did not start", problem.ToString());
+            Close();
+        }
+    }
+
+    private async Task StartAsync()
+    {
         report?.Note("window on screen", $"{Report.SinceStart:0} ms after the start");
         picture = new PanelPicture(Picture);
         player = await Task.Run(() => new Mpv(PictureSize, report is null ? null : report.MpvLog));

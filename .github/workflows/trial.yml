@@ -64,7 +64,7 @@ jobs:
           }
           "Exit code: {0} (0x{0:X8})" -f $process.ExitCode
           if ($process.ExitCode -ne 0) {
-            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime' } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message
             exit 1
           }
 
