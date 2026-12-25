@@ -17,8 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runtime: win-x64, machine: windows-2025, mpv: x86_64 }
-          - { runtime: win-arm64, machine: windows-11-arm, mpv: aarch64 }
+          - { runtime: win-x64, machine: windows-2025, mpv: x86_64, sha: 8e5f77430efc53ef175804ba6618527e3af0448a0dcabf04d3cc72659d1a6fce }
+          - { runtime: win-arm64, machine: windows-11-arm, mpv: aarch64, sha: e5092a8ec0878127fcac2c33d15c566c569bd9dcf13cee4829ae91a2770abbcb }
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 25
     env:
@@ -33,13 +33,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $assets = (gh release view $env:MPV_VERSION -R mpv-player/mpv --json assets | ConvertFrom-Json).assets
-          $assets | ForEach-Object { "$($_.name)  $($_.size)  $($_.digest)" }
-          $pick = @($assets | Where-Object { $_.name -match 'libmpv' -and $_.name -match 'lgpl' -and $_.name -match '${{ matrix.mpv }}' -and $_.name -match '\.(zip|7z)$' })
-          if ($pick.Count -ne 1) { throw "Expected one LGPL libmpv, found: $($pick.name -join ', ')" }
-          gh release download $env:MPV_VERSION -R mpv-player/mpv -p $pick[0].name -D download
-          7z x "download/$($pick[0].name)" -ounpacked | Out-Null
-          Get-ChildItem unpacked -Recurse -File | ForEach-Object { "$($_.FullName)  $($_.Length)" }
+          $name = "libmpv-$env:MPV_VERSION-${{ matrix.mpv }}-w64-mingw32-lgpl.zip"
+          gh release download $env:MPV_VERSION -R mpv-player/mpv -p $name -D download
+          if ((Get-FileHash "download/$name").Hash -ne '${{ matrix.sha }}') { throw 'mpv is not the file this trial was written for.' }
+          Expand-Archive "download/$name" unpacked
           New-Item -ItemType Directory lib/${{ matrix.runtime }} | Out-Null
           Copy-Item (Get-ChildItem unpacked -Recurse -Filter libmpv-2.dll).FullName lib/${{ matrix.runtime }}/
 

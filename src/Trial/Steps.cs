@@ -229,8 +229,8 @@ internal sealed class Steps(MainWindow window, Report report)
 
     private async Task SaveAsync(string name)
     {
-        var window = this.window.AppWindow;
-        await Screen.Take(new RectInt32(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height))
+        var frame = window.AppWindow;
+        await Screen.Take(new RectInt32(frame.Position.X, frame.Position.Y, frame.Size.Width, frame.Size.Height))
             .SaveAsync(report.PathOf($"{++shots:00}-{name}.png"));
     }
 
