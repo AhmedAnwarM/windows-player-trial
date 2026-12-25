@@ -52,9 +52,10 @@ jobs:
 
       # The ARM machine starts behind Windows' own "Choose privacy settings" screen, which covers every window.
       - name: Close Windows' welcome screen
+        if: matrix.name == 'arm'
         shell: pwsh
         run: |
-          New-Item HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE -Force | Set-ItemProperty -Name DisablePrivacyExperience -Value 1 -Type DWord
+          reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
           Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
           Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost* -ErrorAction SilentlyContinue | Tee-Object -Variable found | Stop-Process -Force
           $found | Format-Table Name, Id
