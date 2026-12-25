@@ -140,6 +140,33 @@ internal sealed class Steps(MainWindow window, Report report)
         var place = await PlaceAsync();
         report.Check("a jump far ahead", place is > 49 and < 56, $"at {place:0.0} s");
         await SaveAsync("film-after-jump");
+        await JumpsAsync("jumps in the film", changesSound: false);
+        await JumpsAsync("jumps right after changing the sound", changesSound: true);
+    }
+
+    /// <summary>Every jump must land where it was asked: a lost first picture lands at the next whole picture, 2 seconds on.</summary>
+    private async Task JumpsAsync(string step, bool changesSound)
+    {
+        var waits = new List<long>();
+        var late = new List<string>();
+        for (var index = 0; index < 16; index++)
+        {
+            var target = 2 + index * 14 % 46;
+            if (changesSound)
+            {
+                window.Player.Command("set", "aid", index % 2 == 0 ? "1" : "2");
+                await Task.Delay(index * 20);
+            }
+            var clock = Stopwatch.StartNew();
+            window.Player.Command("seek", target.ToString(CultureInfo.InvariantCulture), "absolute");
+            await Task.Delay(30);
+            while (clock.ElapsedMilliseconds < 4000 && await ReadAsync("seeking") != "no") await Task.Delay(10);
+            waits.Add(clock.ElapsedMilliseconds);
+            var place = await PlaceAsync();
+            if (Math.Abs(place - target) > 1) late.Add($"{target} landed at {place:0.0}");
+            await Task.Delay(300);
+        }
+        report.Check(step, late.Count == 0, $"{waits.Count} jumps, each {waits.Min()} to {waits.Max()} ms; {(late.Count == 0 ? "all landed" : string.Join(", ", late))}");
     }
 
     private async Task ManyTitlesAsync()

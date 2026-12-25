@@ -50,6 +50,15 @@ jobs:
       - name: Build
         run: dotnet publish src -c Release -r ${{ matrix.runtime }} -p:PublishAot=${{ matrix.native }} -o out/app
 
+      # The ARM machine starts behind Windows' own "Choose privacy settings" screen, which covers every window.
+      - name: Close Windows' welcome screen
+        shell: pwsh
+        run: |
+          New-Item HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE -Force | Set-ItemProperty -Name DisablePrivacyExperience -Value 1 -Type DWord
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
+          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost* -ErrorAction SilentlyContinue | Tee-Object -Variable found | Stop-Process -Force
+          $found | Format-Table Name, Id
+
       - name: Run
         shell: pwsh
         run: |
