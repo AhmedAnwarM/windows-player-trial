@@ -66,9 +66,12 @@ public sealed partial class MainWindow : Window
     {
         report?.Note("window on screen", $"{Report.SinceStart:0} ms after the start");
         picture = new PanelPicture(Picture);
-        player = await Task.Run(() => new Mpv(PictureSize, report is null ? null : report.MpvLog));
+        // Read here: a control answers only on the window's thread.
+        var size = PictureSize;
+        player = await Task.Run(() => new Mpv(size, report is null ? null : report.MpvLog));
         report?.Note("mpv ready", $"{Report.SinceStart:0} ms after the start");
-        player.Changed += (name, value) => DispatcherQueue.TryEnqueue(() => OnChanged(name, value));
+        var queue = DispatcherQueue;
+        player.Changed += (name, value) => queue.TryEnqueue(() => OnChanged(name, value));
         player.Observe();
         if (report is not null) await new Steps(this, report).RunAsync();
     }
