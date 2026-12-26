@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -49,6 +50,9 @@ internal sealed unsafe partial class StageWindow : Window
         Line.DoubleTapped += (_, tap) => tap.Handled = true;
         Press = new Button { Content = "Press", AllowFocusOnInteraction = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(60) };
         Press.Click += (_, _) => Did.Add("button");
+        // Its click also arrives at what it lies on, as a tap.
+        Press.Tapped += (_, tap) => tap.Handled = true;
+        Press.DoubleTapped += (_, tap) => tap.Handled = true;
         Under = new Border { Height = 200, VerticalAlignment = VerticalAlignment.Bottom, Background = new SolidColorBrush(Lit), RenderTransform = _place };
         Level = new Slider { Width = 200, Value = 50, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(40) };
         foreach (var theme in (string[])["Light", "Default"])
@@ -61,7 +65,7 @@ internal sealed unsafe partial class StageWindow : Window
             };
         }
         Level.Resources.ThemeDictionaries["HighContrast"] = new ResourceDictionary();
-        Stage = new ContentControl
+        Stage = new Ground
         {
             IsTabStop = true,
             UseSystemFocusVisuals = false,
@@ -84,7 +88,7 @@ internal sealed unsafe partial class StageWindow : Window
         Content = Stage;
     }
 
-    public ContentControl Stage { get; }
+    public Ground Stage { get; }
 
     public Border Line { get; }
 
@@ -168,4 +172,42 @@ internal sealed unsafe partial class StageWindow : Window
 
     [LibraryImport("powrprof")]
     private static partial uint PowerUnregisterSuspendResumeNotification(nint registration);
+}
+
+/// <summary>What the stage lies on. It can take the pointer away.</summary>
+internal sealed unsafe partial class Ground : ContentControl
+{
+    /// <summary>Windows' own number of a pointer with nothing in it.</summary>
+    public static nint Blank { get; } = MakeBlank();
+
+    public void ShowPointer(bool isShown) => ProtectedCursor = isShown ? null : Cursor(Blank);
+
+    /// <summary>IInputCursorStaticsInterop, of Microsoft.UI.Input.InputCursor.Interop.h: one method after IInspectable's.</summary>
+    private static InputCursor Cursor(nint handle)
+    {
+        using var maker = WinRT.ActivationFactory.Get("Microsoft.UI.Input.InputCursor", new Guid("ac6f5065-90c4-46ce-beb7-05e138e54117"));
+        nint made;
+        Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)(*(void***)maker.ThisPtr)[6])(maker.ThisPtr, handle, &made));
+        try
+        {
+            return InputCursor.FromAbi(made);
+        }
+        finally
+        {
+            Marshal.Release(made);
+        }
+    }
+
+    private static nint MakeBlank()
+    {
+        const int side = 32;
+        Span<byte> keep = stackalloc byte[side * side / 8];
+        Span<byte> paint = stackalloc byte[side * side / 8];
+        keep.Fill(0xFF);
+        paint.Clear();
+        fixed (byte* kept = keep, painted = paint) return CreateCursor(0, 0, 0, side, side, kept, painted);
+    }
+
+    [LibraryImport("user32", SetLastError = true)]
+    private static partial nint CreateCursor(nint program, int x, int y, int width, int height, byte* keep, byte* paint);
 }

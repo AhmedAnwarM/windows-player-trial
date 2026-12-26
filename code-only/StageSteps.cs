@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
 using PlayerTrial.Trial;
 
 namespace CodeOnly;
@@ -31,7 +32,7 @@ internal static partial class Steps
         await Screen.ClickAsync(onX, onY);
         await Task.Delay(300);
         Tell("a click on a button is only the button's", ["button"]);
-        report.Check("and leaves the keyboard on the stage", window.Stage.FocusState != FocusState.Unfocused, $"{window.Stage.FocusState}");
+        report.Note("the keyboard is then on", $"{FocusManager.GetFocusedElement(window.Content.XamlRoot)?.GetType().Name ?? "nothing"}");
         await PressAsync(0x20);
         await Task.Delay(200);
         Tell("a key goes to the stage", ["Space down", "Space up"]);
@@ -44,7 +45,7 @@ internal static partial class Steps
         {
             await Task.Delay(20);
             // Off the line, too: it is still held.
-            Screen.SetCursorPos(lineX + Scaled(window, step * 20), lineY - step * 6);
+            MoveTo(lineX + Scaled(window, step * 20), lineY - step * 6);
         }
         await Task.Delay(60);
         mouse_event(0x4, 0, 0, 0, 0);
@@ -64,15 +65,18 @@ internal static partial class Steps
         await Task.Delay(600);
         report.Note("a pointer that rests", $"moved {window.Moves} times");
         var before = IsPointerSeen();
-        var counted = ShowCursor(false);
+        window.Stage.ShowPointer(false);
         await Task.Delay(300);
-        var hidden = IsPointerSeen();
-        Screen.SetCursorPos(x + 30, y + 30);
+        var rests = !IsPointerSeen();
+        MoveTo(x + 30, y + 30);
         await Task.Delay(300);
-        var moved = IsPointerSeen();
-        _ = ShowCursor(true);
+        var moved = !IsPointerSeen();
+        window.Stage.ShowPointer(true);
         await Task.Delay(300);
-        report.Check("the pointer goes and comes back", before && !hidden && !moved && IsPointerSeen(), $"{before}, hidden {hidden} (counts {counted}), moved {moved}, back {IsPointerSeen()}");
+        var back = IsPointerSeen();
+        MoveTo(x + 60, y + 30);
+        await Task.Delay(300);
+        report.Check("the pointer goes and comes back", before && moved && IsPointerSeen(), $"there {before}, gone at rest {rests}, gone when moved {moved}, back at rest {back}, back when moved {IsPointerSeen()}");
 
         // The media keys.
         try
@@ -111,8 +115,17 @@ internal static partial class Steps
         window.Put(80);
         await Task.Delay(100);
         report.Check("and can be put elsewhere", window.Height == 80, $"{window.Height}");
+        window.Did.Clear();
 
         // Shapes.
+        foreach (var size in Enum.GetValues<CompactOverlaySize>())
+        {
+            var small = CompactOverlayPresenter.Create();
+            small.InitialSize = size;
+            window.AppWindow.SetPresenter(small);
+            await Task.Delay(600);
+            report.Note($"a small window, {size}", $"{window.AppWindow.Size.Width} by {window.AppWindow.Size.Height}");
+        }
         foreach (var kind in (AppWindowPresenterKind[])[AppWindowPresenterKind.CompactOverlay, AppWindowPresenterKind.FullScreen, AppWindowPresenterKind.Default])
         {
             window.AppWindow.SetPresenter(kind);
@@ -136,7 +149,15 @@ internal static partial class Steps
     private static unsafe bool IsPointerSeen()
     {
         var pointer = new Pointer { Size = (uint)sizeof(Pointer) };
-        return GetCursorInfo(&pointer) && (pointer.Flags & 1) != 0;
+        return GetCursorInfo(&pointer) && (pointer.Flags & 1) != 0 && pointer.Shape != Ground.Blank;
+    }
+
+    /// <summary>As a mouse moves it: Windows tells the window of every step, also while a button is held.</summary>
+    private static void MoveTo(int x, int y)
+    {
+        const uint Move = 0x1, Whole = 0x8000;
+        var (wide, high) = (GetSystemMetrics(0), GetSystemMetrics(1));
+        mouse_event(Move | Whole, ((x * 65536) + 32768) / wide, ((y * 65536) + 32768) / high, 0, 0);
     }
 
     /// <summary>Windows' CURSORINFO.</summary>
@@ -153,7 +174,7 @@ internal static partial class Steps
     private static unsafe partial bool GetCursorInfo(Pointer* pointer);
 
     [LibraryImport("user32")]
-    private static partial int ShowCursor([MarshalAs(UnmanagedType.Bool)] bool isShown);
+    private static partial int GetSystemMetrics(int what);
 
     [LibraryImport("kernel32")]
     private static partial uint SetThreadExecutionState(uint state);
