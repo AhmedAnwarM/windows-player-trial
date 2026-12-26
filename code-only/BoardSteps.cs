@@ -135,7 +135,9 @@ internal static partial class Steps
         {
             if (Is(nameX, y, BoardWindow.Name) && !Is(nameX, y - 1, BoardWindow.Name)) names.Add(y);
             if (rows.Count == 0 || y - rows[^1] > 20)
-                if (Enumerable.Range(0, 6).Any(part => Is(cellX - half + part * half / 3, y, BoardWindow.Cell) && !Is(cellX - half + part * half / 3, y - 1, BoardWindow.Cell))) rows.Add(y);
+                if (Enumerable.Range(0, 6).Any(part => Is(cellX - half + part * half / 3, y, BoardWindow.Cell) && !Is(cellX - half + part * half / 3, y - 1, BoardWindow.Cell)
+                    // Not the end of a letter.
+                    && !Is(cellX - half + part * half / 3, y - 4, BoardWindow.Cell) && Is(cellX - half + part * half / 3, y + 10, BoardWindow.Cell))) rows.Add(y);
         }
         if (rows.Count > 1)
         {
