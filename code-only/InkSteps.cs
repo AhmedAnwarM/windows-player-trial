@@ -16,15 +16,29 @@ internal static partial class Steps
         var area = new RectInt32(0, 0, 1000, 740);
         var window = new InkWindow();
         window.AppWindow.MoveAndResize(area);
+        // What stands where the window comes, from the moment it is asked to, until it is there.
+        var first = Task.Run(() =>
+        {
+            List<string> colours = [];
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 1200)
+            {
+                var colour = $"{ColourAt(500, 400)}";
+                if (colours.Count == 0 || !colours[^1].EndsWith(colour)) colours.Add($"{clock.ElapsedMilliseconds} ms {colour}");
+                Thread.Sleep(8);
+            }
+            return colours;
+        });
         window.Activate();
         Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
         await Task.Delay(1500);
+        report.Note("the window's first colours", string.Join(", ", await first));
         report.Note("the pen's pieces", $"{window.Pieces}");
         await Screen.Take(area).SaveAsync(report.PathOf("120-ink.png"));
         foreach (var kind in Enum.GetValues<InkWindow.Kind>()) report.Note($"at the start, {kind}", $"{Uncovered(window, window.Places[(int)kind])} points");
 
         // The colours of the line at eight places around the box, for four places of a quarter of it.
-        foreach (var offset in (float[])[0, 0.25f, 0.5f, 0.9f, 1.4f])
+        foreach (var offset in (float[])[0, 0.25f, 0.5f, 0.9f, 1.4f, 29.4f])
         {
             (window.Line!.TrimStart, window.Line.TrimEnd, window.Line.TrimOffset) = (0, 0.25f, offset);
             await Task.Delay(200);
@@ -73,7 +87,10 @@ internal static partial class Steps
         await Task.Delay(1500);
         report.Check("its end is told", hasEnded, "");
         await Screen.Take(area).SaveAsync(report.PathOf("123-ink.png"));
-        for (var kind = InkWindow.Kind.PaintUnderNothing; kind <= InkWindow.Kind.MaskedTwiceAsFine; kind++) Same(report, window, $"{kind}", 20, 10, window.Places[(int)kind], 1);
+        for (var kind = InkWindow.Kind.Paint; kind <= InkWindow.Kind.MaskedTwiceAsFine; kind++) Same(report, window, $"{kind}", 20, 10, window.Places[(int)kind], 1);
+        report.Check("dots fall", Enumerable.Range(0, 10).Any(row => IsNear(ColourAt(ScreenX(window, 75), ScreenY(window, 565 + row * 8)), InkWindow.Left)), "");
+        report.Check("and are cut off at the box's corner", IsNear(ColourAt(ScreenX(window, 23), ScreenY(window, 563)), InkWindow.Page), $"{ColourAt(ScreenX(window, 23), ScreenY(window, 563))}");
+        report.Check("a part moved up and what is in it leans", IsNear(ColourAt(ScreenX(window, 290), ScreenY(window, 600)), InkWindow.Right), $"{ColourAt(ScreenX(window, 290), ScreenY(window, 600))}");
         report.Check("a mark grew", IsNear(ColourAt(ScreenX(window, 690), ScreenY(window, 610)), InkWindow.Left), "");
         report.Note("a round glow, its middle and near its edge", $"{ColourAt(ScreenX(window, 830), ScreenY(window, 610))}, {ColourAt(ScreenX(window, 875), ScreenY(window, 610))}");
         window.Close();

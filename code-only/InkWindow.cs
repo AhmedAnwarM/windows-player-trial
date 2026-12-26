@@ -45,6 +45,10 @@ internal sealed partial class InkWindow : Window
             GradientStops = { new GradientStop { Color = Left, Offset = 0 }, new GradientStop { Color = Color.FromArgb(0, Left.R, Left.G, Left.B), Offset = 1 } },
         };
         Place(Glow, 780, 560);
+        Place(Falling, 20, 560);
+        Fall();
+        Place(Hopping, 240, 600);
+        Hop();
     }
 
     public Canvas Root { get; } = new() { Background = new SolidColorBrush(Page), FlowDirection = FlowDirection.LeftToRight };
@@ -64,6 +68,53 @@ internal sealed partial class InkWindow : Window
     public Microsoft.UI.Xaml.Shapes.Ellipse Glow { get; } = new() { Width = 100, Height = 100 };
 
     public int Pieces { get; private set; }
+
+    /// <summary>Dots that fall through a rounded box and are cut off at its edge.</summary>
+    public Canvas Falling { get; } = new() { Width = 120, Height = 90 };
+
+    /// <summary>A part that moves up and down while what is in it leans.</summary>
+    public Canvas Hopping { get; } = new() { Width = 60, Height = 60 };
+
+    private void Fall()
+    {
+        var compositor = Compositor;
+        var box = compositor.CreateRoundedRectangleGeometry();
+        (box.Size, box.CornerRadius) = (new Vector2(120, 90), new Vector2(30));
+        var shapes = compositor.CreateShapeVisual();
+        (shapes.Size, shapes.Clip) = (new Vector2(120, 90), compositor.CreateGeometricClip(box));
+        for (var column = 0; column < 12; column++)
+        {
+            var round = compositor.CreateEllipseGeometry();
+            round.Radius = new Vector2(6);
+            var dot = compositor.CreateSpriteShape(round);
+            dot.FillBrush = compositor.CreateColorBrush(Left);
+            var falls = compositor.CreateVector2KeyFrameAnimation();
+            falls.InsertKeyFrame(0, new Vector2(column * 10 + 5, -10), compositor.CreateLinearEasingFunction());
+            falls.InsertKeyFrame(1, new Vector2(column * 10 + 5, 100), compositor.CreateLinearEasingFunction());
+            (falls.Duration, falls.IterationBehavior) = (TimeSpan.FromMilliseconds(300), AnimationIterationBehavior.Forever);
+            (falls.DelayTime, falls.DelayBehavior) = (TimeSpan.FromMilliseconds(column * 25), AnimationDelayBehavior.SetInitialValueBeforeDelay);
+            dot.StartAnimation("Offset", falls);
+            shapes.Shapes.Add(dot);
+        }
+        ElementCompositionPreview.SetElementChildVisual(Falling, shapes);
+    }
+
+    private void Hop()
+    {
+        var part = new Microsoft.UI.Xaml.Shapes.Rectangle { Width = 60, Height = 60, Fill = new SolidColorBrush(Right) };
+        Hopping.Children.Add(part);
+        ElementCompositionPreview.SetIsTranslationEnabled(Hopping, true);
+        var up = Compositor.CreateVector3KeyFrameAnimation();
+        up.InsertKeyFrame(1, new Vector3(0, -40, 0));
+        up.Duration = TimeSpan.FromMilliseconds(200);
+        ElementCompositionPreview.GetElementVisual(Hopping).StartAnimation("Translation", up);
+        var leaning = ElementCompositionPreview.GetElementVisual(part);
+        leaning.CenterPoint = new Vector3(30, 60, 0);
+        var lean = Compositor.CreateScalarKeyFrameAnimation();
+        lean.InsertKeyFrame(1, MathF.PI / 4);
+        lean.Duration = TimeSpan.FromMilliseconds(200);
+        leaning.StartAnimation("RotationAngle", lean);
+    }
 
     private void Place(FrameworkElement part, double x, double y)
     {
@@ -87,7 +138,7 @@ internal sealed partial class InkWindow : Window
     /// <summary>The ways to uncover it, and their parts.</summary>
     public enum Kind
     {
-        Strokes, StrokesOnSurface, PaintUnderNothing, PaintClippedAway, PaintOutOfSight, MaskedUnderNothing, MaskedClippedAway, MaskedOutOfSight, MaskedTwiceAsFine,
+        Strokes, StrokesOnSurface, Paint, Masked, MaskedTwiceAsFine,
     }
 
     /// <summary>
@@ -110,9 +161,8 @@ internal sealed partial class InkWindow : Window
         ribbon.RenderTransform = new ScaleTransform { ScaleX = detail, ScaleY = detail };
         var unseen = new Canvas { Width = RibbonWidth * detail, Height = RibbonHeight * detail, Children = { ribbon } };
         var around = new Canvas { Children = { unseen } };
-        if (kind is Kind.PaintUnderNothing or Kind.MaskedUnderNothing) around.Opacity = 0;
-        else if (kind is Kind.PaintClippedAway or Kind.MaskedClippedAway or Kind.MaskedTwiceAsFine) around.Clip = new RectangleGeometry { Rect = new(0, 0, 0, 0) };
-        else Canvas.SetLeft(around, -5000);
+        // Clipped away or see-through, its copy is empty too: it stands beside the window instead.
+        Canvas.SetLeft(around, -5000);
         if (kind != Kind.StrokesOnSurface) place.Children.Add(around);
 
         var (paint, mask) = (compositor.CreateVisualSurface(), compositor.CreateVisualSurface());
@@ -123,7 +173,7 @@ internal sealed partial class InkWindow : Window
         var shown = compositor.CreateSpriteVisual();
         shown.Size = size;
         shown.Brush = kind == Kind.StrokesOnSurface ? compositor.CreateSurfaceBrush(mask)
-            : kind is Kind.PaintUnderNothing or Kind.PaintClippedAway or Kind.PaintOutOfSight ? compositor.CreateSurfaceBrush(paint)
+            : kind == Kind.Paint ? compositor.CreateSurfaceBrush(paint)
             : through;
         var seen = new Canvas { Width = RibbonWidth, Height = RibbonHeight };
         ElementCompositionPreview.SetElementChildVisual(seen, shown);
