@@ -25,6 +25,7 @@ internal static partial class Steps
             Protect(report);
             await SidebarAsync(report);
             await MirroredAsync(report);
+            await FormAsync(report);
         }
         catch (Exception error)
         {
