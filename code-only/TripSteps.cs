@@ -54,6 +54,13 @@ internal static partial class Steps
             report.Note($"{name}: the place was known", $"after {trip.Layouts} layouts; at rest {Said(trip.AtRest)}, drawn then at {Said(trip.Drawn)}");
             report.Check($"{name}: half of the way", middle.Width > Math.Min(shown.Width, own.Width) && middle.Width < Math.Max(shown.Width, own.Width), $"{Said(middle)}");
             report.Check($"{name}: lands on the page's own", IsAt(landed, own) && IsAt(own, trip.AtRest), $"{Said(landed)}, its own {Said(own)}");
+            Rect low = default;
+            await window.FillAsync(160, TimeSpan.FromSeconds(3), () => low = Find(window, TripWindow.Strip));
+            await Task.Delay(100);
+            var full = Find(window, TripWindow.Strip);
+            report.Check($"{name}: rises behind a wave", low.Width >= 158 && low.Height is > 60 and < 140, $"{Said(low)}");
+            report.Check($"{name}: and is whole at the end", Math.Abs(full.Width - 160) < 2 && Math.Abs(full.Height - 160) < 2, $"{Said(full)}");
+            await Screen.Take(area).SaveAsync(report.PathOf(isMirrored ? "131-trip.png" : "130-trip.png"));
             window.Close();
             await Task.Delay(300);
         }

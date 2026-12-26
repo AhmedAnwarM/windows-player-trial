@@ -116,6 +116,43 @@ internal sealed partial class TripWindow : Window
         visual.StartAnimation("Translation", roll);
     }
 
+    /// <summary>A square cut into narrow strips, each at its own height, that all rise together: a wave made of straight cuts.</summary>
+    public Task FillAsync(double side, TimeSpan duration, Action halfway)
+    {
+        const int count = 16;
+        var (level, wave, width) = (new TranslateTransform { Y = side }, side * 0.12, side / count);
+        for (var strip = 0; strip < count; strip++)
+        {
+            var left = strip * width;
+            var piece = new Border
+            {
+                Width = side,
+                Height = side,
+                Background = new SolidColorBrush(Strip),
+                Clip = new RectangleGeometry { Rect = new Rect(left - width / 2, wave - wave * Math.Sin(2 * Math.PI * (left + width / 2) / side), 2 * width, 2 * side), Transform = level },
+            };
+            Canvas.SetLeft(piece, 400);
+            Canvas.SetTop(piece, 200);
+            Layer.Children.Add(piece);
+        }
+        var board = new Storyboard();
+        var rise = new DoubleAnimation { From = side, To = -2 * wave, Duration = new Duration(duration), EnableDependentAnimation = true };
+        Storyboard.SetTarget(rise, level);
+        Storyboard.SetTargetProperty(rise, "Y");
+        board.Children.Add(rise);
+        var done = new TaskCompletionSource();
+        board.Completed += (_, _) => done.SetResult();
+        board.Begin();
+        _ = LookAsync();
+        return done.Task;
+
+        async Task LookAsync()
+        {
+            await Task.Delay(duration / 2);
+            halfway();
+        }
+    }
+
     /// <summary>The words' own width on one line, and what a copy of them on a canvas takes.</summary>
     public (double Measured, double Drawn) WidthOf(string words)
     {
