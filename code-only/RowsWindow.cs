@@ -119,22 +119,22 @@ internal sealed partial class Shelf : StackPanel
         Arrow.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Seen.Add("pressed")), true);
         Arrow.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => Seen.Add("released")), true);
         var strip = new Grid { Children = { Scroll, Arrow } };
+        // Windows says the pointer left also while it is still there, now and then between a press and its release. Hiding the
+        // arrow then loses the click, so it goes a moment later, unless the pointer is back.
+        var visit = 0;
         strip.PointerEntered += (_, _) =>
         {
             Seen.Add("in");
+            visit++;
             Arrow.Visibility = Visibility.Visible;
         };
-        strip.PointerExited += (_, left) =>
+        strip.PointerExited += async (_, left) =>
         {
-            // Moving between the parts inside says so too, and hiding the arrow then loses the click on it.
-            var place = left.GetCurrentPoint(strip).Position;
-            if (place.X > 0 && place.Y > 0 && place.X < strip.ActualWidth && place.Y < strip.ActualHeight)
-            {
-                Seen.Add("inside");
-                return;
-            }
-            Seen.Add("out");
-            Arrow.Visibility = Visibility.Collapsed;
+            var place = left.GetCurrentPoint(strip);
+            Seen.Add($"out({place.Position.X:0},{place.Position.Y:0} of {strip.ActualWidth:0},{strip.ActualHeight:0}{(place.IsInContact ? " held" : "")} from {left.OriginalSource?.GetType().Name})");
+            var now = ++visit;
+            await Task.Delay(200);
+            if (now == visit) Arrow.Visibility = Visibility.Collapsed;
         };
         // At a row's end the arrow keys would go on to another row.
         Cards.List.KeyDown += (_, key) =>

@@ -38,6 +38,18 @@ jobs:
       - name: Build
         run: dotnet publish code-only -c Release -r win-${{ matrix.cpu }} -p:PublishAot=${{ matrix.native }} -p:OnlyWinUI=${{ matrix.native }} -o out/app
 
+      - name: Close Windows' welcome screen
+        if: matrix.cpu == 'arm64'
+        shell: pwsh
+        run: |
+          reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE /v DisablePrivacyExperience /t REG_DWORD /d 1 /f
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
+          Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker, WebExperienceHost* -ErrorAction SilentlyContinue | Tee-Object -Variable found | Stop-Process -Force
+          $found | Format-Table Name, Id
+          Start-Sleep 5 # Windows then opens the Start menu by itself, and a console asks about Linux.
+          Get-Process StartMenuExperienceHost, SearchHost, WindowsTerminal, wsl -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 3
+
       - name: Run
         shell: pwsh
         run: |

@@ -21,12 +21,12 @@ internal static partial class Steps
             window.AppWindow.MoveAndResize(Area);
             Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
             await Task.Delay(1500);
+            await PicturesAsync(report);
             await LookAsync(window, report);
             Protect(report);
             await SidebarAsync(report);
             await MirroredAsync(report);
             await FormAsync(report);
-            await PicturesAsync(report);
             await RowsAsync(report);
         }
         catch (Exception error)
