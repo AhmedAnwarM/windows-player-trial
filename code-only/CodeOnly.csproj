@@ -13,7 +13,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <UseWinUI>true</UseWinUI>
-    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
+    <DefaultLanguage>en-US</DefaultLanguage>
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
@@ -29,6 +30,7 @@
     <!-- Only to check the code on a Mac or Linux. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" Condition="'$(OnlyWinUI)' == 'true' and '$(WindowsAppSDKSelfContained)' != 'true'" />
     <Compile Include="../src/Trial/Screen.cs;../src/Trial/Report.cs" LinkBase="Trial" />
+    <Content Include="Assets/*" Condition="'$(WindowsPackageType)' == 'MSIX'" />
     <Content Include="Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

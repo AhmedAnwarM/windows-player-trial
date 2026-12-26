@@ -1,0 +1,108 @@
+name: Package
+on:
+  push:
+    branches: [main]
+    paths: [code-only/Package.appxmanifest, code-only/PackageSteps.cs, code-only/Strings/**, code-only/Assets/**, .github/workflows/package.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: package, runs-on: windows-2025, cpu: x64 }
+          - { name: package-arm, runs-on: windows-11-arm, cpu: arm64 }
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      ONLY: package
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      # Made here, trusted here, gone with the machine.
+      - name: A certificate for this machine alone
+        shell: pwsh
+        run: |
+          $made = New-SelfSignedCertificate -Type Custom -Subject 'CN=Trial' -KeyUsage DigitalSignature -FriendlyName Trial -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          Export-Certificate $made -FilePath trial.cer | Out-Null
+          Import-Certificate trial.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          "THUMBPRINT=$($made.Thumbprint)" >> $env:GITHUB_ENV
+
+      - name: Build the package twice, the second a version later
+        shell: pwsh
+        run: |
+          foreach ($version in 1, 2) {
+            $text = Get-Content code-only/Package.appxmanifest -Raw
+            $text -replace 'Version="1\.0\.\d\.0"', "Version=`"1.0.$version.0`"" | Set-Content code-only/Package.appxmanifest
+            dotnet publish code-only -c Release -r win-${{ matrix.cpu }} -p:Platform=${{ matrix.cpu }} -p:OnlyWinUI=true -p:WindowsPackageType=MSIX -p:PublishAppxPackage=true -p:AppxBundle=Never -p:AppxPackageDir="$pwd\out\v$version\" -p:AppxPackageSigningEnabled=true -p:PackageCertificateThumbprint=$env:THUMBPRINT
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          Get-ChildItem out -Recurse -File | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.FullName }
+
+      - name: Install, use, update, use, remove
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out/report -Force | Out-Null
+          $all = "$pwd\out\report\report.md"
+          foreach ($version in 1, 2) {
+            $file = Get-ChildItem "out/v$version" -Recurse -Filter *.msix | Where-Object FullName -NotMatch 'Dependencies' | Select-Object -First 1
+            "", "Version ${version}: $([math]::Round($file.Length / 1MB, 1)) MB" | Tee-Object -Append $all
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            Add-AppxPackage $file.FullName
+            "installed in $($clock.ElapsedMilliseconds) ms", "" | Tee-Object -Append $all
+            $process = Start-Process "$env:LOCALAPPDATA\Microsoft\WindowsApps\code-only-trial.exe" -ArgumentList '--trial', "$pwd\out\v$version-report" -PassThru
+            $null = $process.Handle
+            if (-not $process.WaitForExit(60000)) { $process.Kill(); 'It was still running after a minute.' | Tee-Object -Append $all }
+            Get-Content "out/v$version-report/report.md" | Tee-Object -Append $all
+            Copy-Item "out/v$version-report/*.png" out/report -ErrorAction SilentlyContinue
+          }
+          Get-AppxPackage CodeOnlyTrial | Format-List Name, PackageFamilyName, Version, Status, SignatureKind
+          $folder = "$env:LOCALAPPDATA\Packages\$((Get-AppxPackage CodeOnlyTrial).PackageFamilyName)"
+          Get-AppxPackage CodeOnlyTrial | Remove-AppxPackage
+          Start-Sleep 3
+          "", "After removing it: its folder is there: $(Test-Path $folder); outside: $(Test-Path "$env:LOCALAPPDATA\CodeOnlyTrial")" | Tee-Object -Append $all
+
+      - name: Microsoft's own check for the Store
+        if: always()
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { 'There is no certification kit here.'; exit 0 }
+          $file = Get-ChildItem out/v2 -Recurse -Filter *.msix | Where-Object FullName -NotMatch 'Dependencies' | Select-Object -First 1
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath $file.FullName -reportoutputpath "$pwd\out\certification.xml" | Out-Null
+          if (-not (Test-Path out/certification.xml)) { 'It made no report.'; exit 0 }
+          [xml]$found = Get-Content out/certification.xml
+          "", "Certification: $($found.REPORT.OVERALL_RESULT)", "" | Tee-Object -Append out/report/report.md
+          $found.SelectNodes('//TEST') | Where-Object { $_.RESULT.InnerText -ne 'PASS' } | ForEach-Object {
+            "- $($_.NAME): $($_.RESULT.InnerText) (optional: $($_.OPTIONAL))"
+            $_.SelectNodes('.//MESSAGE') | Select-Object -First 6 | ForEach-Object { "  - $($_.TEXT)" }
+          } | Tee-Object -Append out/report/report.md
+
+      - name: Keep the report
+        if: always()
+        shell: bash
+        run: |
+          [ -d out/report ] || exit 0
+          cat out/report/report.md >> "$GITHUB_STEP_SUMMARY"
+          cd out/report
+          git init -q -b report
+          git add -A
+          git -c user.name=trial -c user.email=trial@users.noreply.github.com commit -qm "Run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "report:report-${{ matrix.name }}"
