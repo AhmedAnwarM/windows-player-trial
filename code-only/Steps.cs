@@ -34,6 +34,11 @@ internal static partial class Steps
                 await InkAsync(report);
                 return;
             }
+            if (Environment.GetEnvironmentVariable("ONLY") == "trip")
+            {
+                await TripAsync(report);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("ONLY") == "life")
             {
                 await LifeAsync(report);
@@ -57,6 +62,7 @@ internal static partial class Steps
             await PartsAsync(report);
             await WebAsync(report);
             await StageAsync(report);
+            await TripAsync(report);
             await BannerAsync(report);
             await RowsAsync(report);
             await BoardAsync(report);
