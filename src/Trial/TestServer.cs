@@ -82,7 +82,7 @@ internal sealed class TestServer
                 while (!IsClosed(socket)) Thread.Sleep(50);
                 return;
             }
-            var file = new FileInfo(Path.Combine(folder, Path.GetFileName(path)));
+            var file = new FileInfo(Path.Combine(folder, path.Replace("..", "", StringComparison.Ordinal)));
             if (!file.Exists)
             {
                 Send(stream, "404 Not Found", ["Content-Length: 0"]);

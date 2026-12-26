@@ -1,0 +1,40 @@
+name: Small mpv
+on:
+  push:
+    branches: [main]
+    paths: [small-mpv/**, .github/workflows/small-mpv.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: small-mpv
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: small-mpv-${{ matrix.cpu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [x86_64, aarch64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -yq cmake ninja-build nasm pkg-config python3-venv
+
+      - name: Build
+        run: small-mpv/build.sh ${{ matrix.cpu }}
+
+      # The newest try, for the player trial. What an app uses gets a release of its own.
+      - name: Keep it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view small-mpv-newest -R ${{ github.repository }} >/dev/null 2>&1 ||
+            gh release create small-mpv-newest -R ${{ github.repository }} --prerelease --title "Small mpv, newest try" --notes "libmpv for Windows with only what plays films and channels (LGPL). Built by small-mpv/build.sh." || true
+          gh release upload small-mpv-newest -R ${{ github.repository }} --clobber small-mpv/work/${{ matrix.cpu }}/libmpv-small-${{ matrix.cpu }}.zip

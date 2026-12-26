@@ -25,6 +25,7 @@ internal sealed class Steps(MainWindow window, Report report)
             await SizesAsync();
             await FullScreenAndSmallWindowAsync();
             await FilmAsync();
+            await KindsAsync();
             await ManyTitlesAsync();
             await StuckServerAsync();
             report.Check("one connection at a time", server.MostAtOnce == 1, $"at most {server.MostAtOnce} open at once, {server.Total} in all");
@@ -227,6 +228,33 @@ internal sealed class Steps(MainWindow window, Report report)
         var result = $"{waits.Count} jumps, each {waits.Min()} to {waits.Max()} ms; {(late.Count == 0 ? "all landed" : string.Join(", ", late))}";
         if (mustLand) report.Check(step, late.Count == 0, result);
         else report.Note(step, result);
+    }
+
+    /// <summary>A short clip of every kind a film or channel may be, and a stream in pieces over HTTPS, which this library fetches itself.</summary>
+    private async Task KindsAsync()
+    {
+        foreach (var path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "media", "kinds")).Order(StringComparer.Ordinal))
+        {
+            var problem = await StartsAsync($"kinds/{Path.GetFileName(path)}");
+            await Task.Delay(1200);
+            var place = await PlaceAsync();
+            report.Check($"plays {Path.GetFileName(path)}", problem is null && place > 0.4 && await ReadAsync("audio-codec-name") is not null && Picture().Lit() > 0.3,
+                problem ?? $"{await ReadAsync("video-codec-name")}, {await ReadAsync("video-params/pixelformat")}, {await ReadAsync("audio-codec-name")}, {await ReadAsync("track-list/count")} tracks, at {place:0.0} s");
+        }
+        window.Player.Command("loadfile", "https://raw.githubusercontent.com/AhmedAnwarM/windows-player-trial/main/media/hls/list.m3u8", "replace");
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 15_000 && !((await ReadAsync("path"))?.StartsWith("https", StringComparison.Ordinal) == true && await PlaceAsync() > 1)) await Task.Delay(100);
+        report.Check("a stream in pieces over HTTPS", await PlaceAsync() > 1 && await ReadAsync("video-codec-name") == "h264", $"at {await PlaceAsync():0.0} s after {clock.ElapsedMilliseconds} ms, {await ReadAsync("file-format")}");
+
+        report.Note("the library", $"{await ReadAsync("mpv-version")}, {await ReadAsync("ffmpeg-version")}, {new FileInfo(Path.Combine(AppContext.BaseDirectory, "libmpv-2.dll")).Length / 1024 / 1024} MB");
+        var known = await ReadAsync("decoder-list") ?? "";
+        string[] needed = ["h264", "hevc", "vvc", "av1", "vp8", "vp9", "mpeg1video", "mpeg2video", "mpeg4", "msmpeg4v3", "h263", "vc1", "wmv3", "wmv2", "rv40", "theora", "mjpeg", "prores", "cavs",
+            "aac", "aac_latm", "ac3", "eac3", "dts", "truehd", "mlp", "mp1", "mp2", "mp3", "opus", "vorbis", "flac", "alac", "wmav2", "wmapro", "cook", "pcm_s16le", "pcm_bluray", "pcm_dvd", "amr_nb", "ac4",
+            "hdmv_pgs_subtitle", "dvb_subtitle", "dvd_subtitle", "subrip", "ass", "webvtt", "mov_text", "eia_608", "xsub", "dvb_teletext", "arib_caption"];
+        report.Note("no decoder for", string.Join(", ", needed.Where(name => !known.Contains($"\"codec\":\"{name}\"", StringComparison.Ordinal))) is { Length: > 0 } missing ? missing : "none of them is missing");
+        File.WriteAllText(report.PathOf("decoders.json"), known);
+        File.WriteAllText(report.PathOf("formats.json"), await ReadAsync("demuxer-lavf-list") ?? "");
+        await PlayAsync("channel.ts", "after the kinds");
     }
 
     private async Task ManyTitlesAsync()
