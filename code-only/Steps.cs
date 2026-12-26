@@ -29,6 +29,11 @@ internal static partial class Steps
                 await PackageAsync(window, report);
                 return;
             }
+            if (Environment.GetEnvironmentVariable("ONLY") == "mode")
+            {
+                await ModeAsync(report);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("ONLY") == "shop")
             {
                 await ShopAsync(window, report);
