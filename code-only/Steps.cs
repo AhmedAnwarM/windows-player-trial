@@ -29,6 +29,11 @@ internal static partial class Steps
                 await BoardAsync(report);
                 return;
             }
+            if (Environment.GetEnvironmentVariable("ONLY") == "ink")
+            {
+                await InkAsync(report);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("ONLY") == "life")
             {
                 await LifeAsync(report);
@@ -57,6 +62,7 @@ internal static partial class Steps
             await BoardAsync(report);
             await FinderAsync(report);
             await PanelAsync(report);
+            await InkAsync(report);
             await LifeAsync(report);
         }
         catch (Exception error)
