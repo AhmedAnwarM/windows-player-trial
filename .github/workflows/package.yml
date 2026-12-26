@@ -49,7 +49,7 @@ jobs:
           foreach ($version in 1, 2) {
             $text = Get-Content code-only/Package.appxmanifest -Raw
             $text -replace 'Version="1\.0\.\d\.0"', "Version=`"1.0.$version.0`"" | Set-Content code-only/Package.appxmanifest
-            dotnet publish code-only -c Release -r win-${{ matrix.cpu }} -p:Platform=${{ matrix.cpu }} -p:OnlyWinUI=true -p:WindowsPackageType=MSIX -p:PublishAppxPackage=true -p:AppxBundle=Never -p:AppxPackageDir="$pwd\out\v$version\" -p:AppxPackageSigningEnabled=true -p:PackageCertificateThumbprint=$env:THUMBPRINT
+            dotnet publish code-only -c Release -r win-${{ matrix.cpu }} -p:Platform=${{ matrix.cpu }} -p:OnlyWinUI=true -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxBundle=Never -p:AppxPackageDir="$pwd\out\v$version\" -p:AppxPackageSigningEnabled=true -p:PackageCertificateThumbprint=$env:THUMBPRINT
             if ($LASTEXITCODE) { exit 1 }
           }
           Get-ChildItem out -Recurse -File | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.FullName }
