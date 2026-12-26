@@ -13,8 +13,9 @@ internal sealed partial class PanelWindow : Window
     public static readonly Color On = Color.FromArgb(255, 200, 90, 30);
     public static readonly Color Off = Color.FromArgb(255, 30, 60, 120);
 
-    public PanelWindow(FlowDirection direction)
+    public PanelWindow(FlowDirection direction, bool byCharacter = true)
     {
+        _byCharacter = byCharacter;
         Switch = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(Switch, "One");
         foreach (var theme in (string[])["Light", "Default"])
@@ -48,6 +49,8 @@ internal sealed partial class PanelWindow : Window
         };
     }
 
+    private readonly bool _byCharacter;
+
     public ToggleSwitch Switch { get; }
 
     public Grid Row { get; }
@@ -61,6 +64,10 @@ internal sealed partial class PanelWindow : Window
     public TextBlock? Said { get; private set; }
 
     public List<string> Taken { get; } = [];
+
+    public List<string> Seen { get; } = [];
+
+    public List<char> Characters { get; } = [];
 
     public ContentDialogResult? Result { get; private set; }
 
@@ -85,8 +92,19 @@ internal sealed partial class PanelWindow : Window
             RequestedTheme = ElementTheme.Dark,
             Content = new StackPanel { Spacing = 12, Children = { Said, digits } },
         };
+        // Refused before it arrives: setting the field's text again would send its cursor to the start.
+        digits.CharacterReceived += (_, came) =>
+        {
+            Characters.Add(came.Character);
+            if (_byCharacter && !char.IsControl(came.Character) && !char.IsAsciiDigit(came.Character)) came.Handled = true;
+        };
+        digits.PreviewKeyDown += (_, press) =>
+        {
+            if (!_byCharacter && press.Key is >= Windows.System.VirtualKey.A and <= Windows.System.VirtualKey.Z) press.Handled = true;
+        };
         digits.PasswordChanged += (_, _) =>
         {
+            Seen.Add(digits.Password);
             var typed = digits.Password;
             var kept = string.Concat(typed.Where(char.IsAsciiDigit));
             if (kept != typed)
