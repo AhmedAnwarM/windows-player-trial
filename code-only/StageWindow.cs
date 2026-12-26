@@ -182,6 +182,19 @@ internal sealed unsafe partial class Ground : ContentControl
 
     public void ShowPointer(bool isShown) => ProtectedCursor = isShown ? null : Cursor(Blank);
 
+    public void ShowCross() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Cross);
+
+    /// <summary>One that was closed before it was used.</summary>
+    public void ShowClosed()
+    {
+        var cursor = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
+        ProtectedCursor = cursor;
+        cursor.Dispose();
+    }
+
+    /// <summary>A click beside anything that takes the keyboard would send it out of the stage.</summary>
+    public void KeepKeyboard() => AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => DispatcherQueue.TryEnqueue(() => Focus(FocusState.Programmatic))), true);
+
     /// <summary>IInputCursorStaticsInterop, of Microsoft.UI.Input.InputCursor.Interop.h: one method after IInspectable's.</summary>
     private static InputCursor Cursor(nint handle)
     {

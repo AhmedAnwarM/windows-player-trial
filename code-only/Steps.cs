@@ -18,6 +18,12 @@ internal static partial class Steps
     {
         try
         {
+            // One part alone, while something new is being tried.
+            if (Environment.GetEnvironmentVariable("ONLY") == "stage")
+            {
+                await StageAsync(report);
+                return;
+            }
             window.AppWindow.MoveAndResize(Area);
             Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
             await Task.Delay(1500);
@@ -37,8 +43,11 @@ internal static partial class Steps
         {
             report.Fail("the steps", error.ToString());
         }
-        window.Close();
-        Application.Current.Exit();
+        finally
+        {
+            window.Close();
+            Application.Current.Exit();
+        }
     }
 
     [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]

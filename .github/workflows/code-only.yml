@@ -28,6 +28,7 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
+      ONLY: stage # Empty: every part.
     steps:
       - uses: actions/checkout@v5
 
@@ -69,6 +70,7 @@ jobs:
 
       # What one user encrypted, another must not be able to read.
       - name: Read the secret as another user
+        if: env.ONLY == ''
         shell: pwsh
         run: |
           $folder = 'C:\secrets'

@@ -33,6 +33,11 @@ internal static partial class Steps
         await Task.Delay(300);
         Tell("a click on a button is only the button's", ["button"]);
         report.Note("the keyboard is then on", $"{FocusManager.GetFocusedElement(window.Content.XamlRoot)?.GetType().Name ?? "nothing"}");
+        window.Stage.KeepKeyboard();
+        await Screen.ClickAsync(onX, onY);
+        await Task.Delay(300);
+        report.Check("the stage takes the keyboard back", window.Stage.FocusState != FocusState.Unfocused, $"{FocusManager.GetFocusedElement(window.Content.XamlRoot)?.GetType().Name ?? "nothing"}");
+        window.Did.Clear();
         await PressAsync(0x20);
         await Task.Delay(200);
         Tell("a key goes to the stage", ["Space down", "Space up"]);
@@ -64,10 +69,21 @@ internal static partial class Steps
         window.Moves = 0;
         await Task.Delay(600);
         report.Note("a pointer that rests", $"moved {window.Moves} times");
+        foreach (var (name, show) in ((string, Action)[])[("a cross", window.Stage.ShowCross), ("a closed one", window.Stage.ShowClosed), ("an empty one", () => window.Stage.ShowPointer(false)), ("none asked", () => window.Stage.ShowPointer(true))])
+        {
+            show();
+            await Task.Delay(300);
+            var rests = Painted();
+            MoveTo(x + 10, y + 10);
+            await Task.Delay(200);
+            MoveTo(x, y);
+            await Task.Delay(200);
+            report.Note($"the pointer, {name}", $"at rest {rests}, moved {Painted()}");
+        }
         var before = IsPointerSeen();
         window.Stage.ShowPointer(false);
         await Task.Delay(300);
-        var rests = !IsPointerSeen();
+        var isGone = !IsPointerSeen();
         MoveTo(x + 30, y + 30);
         await Task.Delay(300);
         var moved = !IsPointerSeen();
@@ -76,7 +92,7 @@ internal static partial class Steps
         var back = IsPointerSeen();
         MoveTo(x + 60, y + 30);
         await Task.Delay(300);
-        report.Check("the pointer goes and comes back", before && moved && IsPointerSeen(), $"there {before}, gone at rest {rests}, gone when moved {moved}, back at rest {back}, back when moved {IsPointerSeen()}");
+        report.Check("the pointer goes and comes back", before && moved && IsPointerSeen(), $"there {before}, gone at rest {isGone}, gone when moved {moved}, back at rest {back}, back when moved {IsPointerSeen()}");
 
         // The media keys.
         try
@@ -146,10 +162,28 @@ internal static partial class Steps
         }
     }
 
-    private static unsafe bool IsPointerSeen()
+    private static bool IsPointerSeen() => Painted() > 0;
+
+    /// <summary>How many points of the pointer that shows now have a colour: 0 for an empty one, or for none.</summary>
+    private static unsafe int Painted()
     {
         var pointer = new Pointer { Size = (uint)sizeof(Pointer) };
-        return GetCursorInfo(&pointer) && (pointer.Flags & 1) != 0 && pointer.Shape != Ground.Blank;
+        if (!GetCursorInfo(&pointer) || (pointer.Flags & 1) == 0 || pointer.Shape == 0) return 0;
+        var screen = GetDC(0);
+        var page = CreateCompatibleDC(screen);
+        var paper = CreateCompatibleBitmap(screen, 32, 32);
+        var old = SelectObject(page, paper);
+        var painted = 0;
+        // An arrow is white and black: on grey both show.
+        const uint grey = 0x808080;
+        for (var place = 0; place < 1024; place++) SetPixel(page, place % 32, place / 32, grey);
+        DrawIconEx(page, 0, 0, pointer.Shape, 32, 32, 0, 0, 3);
+        for (var place = 0; place < 1024; place++) painted += GetPixel(page, place % 32, place / 32) == grey ? 0 : 1;
+        SelectObject(page, old);
+        DeleteObject(paper);
+        DeleteDC(page);
+        ReleaseDC(0, screen);
+        return painted;
     }
 
     /// <summary>As a mouse moves it: Windows tells the window of every step, also while a button is held.</summary>
@@ -175,6 +209,36 @@ internal static partial class Steps
 
     [LibraryImport("user32")]
     private static partial int GetSystemMetrics(int what);
+
+    [LibraryImport("user32")]
+    private static partial nint GetDC(nint window);
+
+    [LibraryImport("user32")]
+    private static partial int ReleaseDC(nint window, nint page);
+
+    [LibraryImport("user32")]
+    private static partial int DrawIconEx(nint page, int x, int y, nint icon, int width, int height, uint step, nint brush, uint how);
+
+    [LibraryImport("gdi32")]
+    private static partial nint CreateCompatibleDC(nint page);
+
+    [LibraryImport("gdi32")]
+    private static partial nint CreateCompatibleBitmap(nint page, int width, int height);
+
+    [LibraryImport("gdi32")]
+    private static partial nint SelectObject(nint page, nint thing);
+
+    [LibraryImport("gdi32")]
+    private static partial int DeleteObject(nint thing);
+
+    [LibraryImport("gdi32")]
+    private static partial int DeleteDC(nint page);
+
+    [LibraryImport("gdi32")]
+    private static partial uint SetPixel(nint page, int x, int y, uint colour);
+
+    [LibraryImport("gdi32")]
+    private static partial uint GetPixel(nint page, int x, int y);
 
     [LibraryImport("kernel32")]
     private static partial uint SetThreadExecutionState(uint state);
