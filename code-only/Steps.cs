@@ -23,8 +23,8 @@ internal static partial class Steps
             await Task.Delay(1500);
             await LookAsync(window, report);
             Protect(report);
-            await SidebarAsync(false, report);
-            await SidebarAsync(true, report);
+            await SidebarAsync(report);
+            await MirroredAsync(report);
         }
         catch (Exception error)
         {
@@ -107,16 +107,14 @@ internal static partial class Steps
 
     [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
     [DynamicWindowsRuntimeCast(typeof(Microsoft.UI.Xaml.Controls.NavigationViewItem))]
-    private static async Task SidebarAsync(bool isPaintedItself, Report report)
+    private static async Task SidebarAsync(Report report)
     {
-        var name = isPaintedItself ? "itself" : "app";
-        report.Note("sidebar", $"its colours are given to the {name}");
-        var window = new SidebarWindow(isPaintedItself);
+        var window = new SidebarWindow(FlowDirection.LeftToRight);
         window.AppWindow.MoveAndResize(Area);
         window.Activate();
         Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
         await Task.Delay(1500);
-        await PictureAsync(report, $"7-sidebar-{name}.png");
+        await PictureAsync(report, "7-sidebar.png");
         var second = (FrameworkElement)window.Sidebar.MenuItems[1];
         var (x, y) = Middle(window, second);
         var pane = ColourAt(x, y + Scaled(window, 150));
@@ -141,29 +139,43 @@ internal static partial class Steps
         await Task.Delay(400);
         var focused = FocusManager.GetFocusedElement(window.Content.XamlRoot) as FrameworkElement;
         report.Check("an arrow key only moves", window.Changes == 1 && focused != second, $"{window.Changes} changes, on {(focused as Microsoft.UI.Xaml.Controls.NavigationViewItem)?.Content}");
-        await PictureAsync(report, $"8-light-{name}.png");
+        await PictureAsync(report, "8-light.png");
 
-        window.Root.FlowDirection = FlowDirection.RightToLeft;
-        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
-        SetWindowLongPtrW(handle, ExtendedStyle, GetWindowLongPtrW(handle, ExtendedStyle) | LayoutRightToLeft);
-        await Task.Delay(500);
-        var (mirrored, _) = Middle(window, second);
-        report.Note("right to left", $"title bar insets {window.AppWindow.TitleBar.LeftInset} and {window.AppWindow.TitleBar.RightInset}, the item at {mirrored}");
-        await PictureAsync(report, $"9-right-to-left-{name}.png");
-        window.Root.FlowDirection = FlowDirection.LeftToRight;
-        SetWindowLongPtrW(handle, ExtendedStyle, GetWindowLongPtrW(handle, ExtendedStyle) & ~LayoutRightToLeft);
         window.AppWindow.Resize(new SizeInt32(700, 600));
         await Task.Delay(800);
         report.Note("a narrow window", $"{window.Sidebar.DisplayMode}");
-        await PictureAsync(report, $"10-narrow-{name}.png");
+        await PictureAsync(report, "10-narrow.png");
 
         SetContrast(true);
         await Task.Delay(3000);
         report.Check("a contrast theme is noticed", window.ContrastChanges > 0 && window.IsContrast, $"{window.ContrastChanges} times, text {window.ContrastText}");
-        await PictureAsync(report, $"11-contrast-{name}.png");
+        await PictureAsync(report, "11-contrast.png");
         SetContrast(false);
         await Task.Delay(2000);
         report.Check("and its end", !window.IsContrast, $"{window.ContrastChanges} times");
+        window.Close();
+    }
+
+    /// <summary>A window that is right to left from the start, its title bar too.</summary>
+    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+    private static async Task MirroredAsync(Report report)
+    {
+        var window = new SidebarWindow(FlowDirection.RightToLeft);
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        SetWindowLongPtrW(handle, ExtendedStyle, GetWindowLongPtrW(handle, ExtendedStyle) | LayoutRightToLeft);
+        window.AppWindow.MoveAndResize(new RectInt32(Area.X, Area.Y, 1000, 600));
+        window.Activate();
+        Screen.SetForegroundWindow(handle);
+        await Task.Delay(1500);
+        report.Note("right to left", $"title bar insets {window.AppWindow.TitleBar.LeftInset} and {window.AppWindow.TitleBar.RightInset}");
+        await PictureAsync(report, "9-right-to-left.png");
+        // Close to the right edge is the sidebar's first item.
+        await Screen.ClickAsync(Area.X + 1000 - 30, Area.Y + 58);
+        await Task.Delay(400);
+        report.Check("a click there", window.Changes == 1, $"{window.Changes} changes");
+        window.Sidebar.IsPaneOpen = true;
+        await Task.Delay(700);
+        await PictureAsync(report, "12-open.png");
         window.Close();
     }
 

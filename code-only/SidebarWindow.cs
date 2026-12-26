@@ -1,4 +1,5 @@
 using Microsoft.UI.System;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
@@ -22,9 +23,13 @@ internal sealed partial class SidebarWindow : Window
     private readonly ThemeSettings _settings;
     private readonly UISettings _windows = new();
 
-    /// <summary>Our colours under WinUI's names, for the whole app or for one control.</summary>
-    public static void Paint(ResourceDictionary owner)
+    /// <summary>
+    /// Our colours under WinUI's names. They work on the control itself, not on the app. The empty dictionary leaves a
+    /// contrast theme to WinUI, which would use "Default" without it.
+    /// </summary>
+    private static void Paint(ResourceDictionary owner)
     {
+        owner.ThemeDictionaries["HighContrast"] = new ResourceDictionary();
         foreach (var theme in (string[])["Light", "Default"])
         {
             owner.ThemeDictionaries[theme] = new ResourceDictionary
@@ -37,7 +42,7 @@ internal sealed partial class SidebarWindow : Window
         }
     }
 
-    public SidebarWindow(bool isPaintedItself)
+    public SidebarWindow(FlowDirection direction)
     {
         Pane.Color = Colors.Pane;
         ExtendsContentIntoTitleBar = true;
@@ -55,19 +60,21 @@ internal sealed partial class SidebarWindow : Window
             FooterMenuItems = { Item("Last", Dot) },
         };
         Sidebar.SelectionChanged += (_, _) => Changes++;
-        if (isPaintedItself) Paint(Sidebar.Resources);
+        Paint(Sidebar.Resources);
         Bar = new TitleBar { Title = "Sample", IsPaneToggleButtonVisible = true };
         Bar.PaneToggleRequested += (_, _) => Sidebar.IsPaneOpen = !Sidebar.IsPaneOpen;
         Root = new Grid
         {
             RequestedTheme = ElementTheme.Dark,
-            Background = new SolidColorBrush(Colors.Text),
+            FlowDirection = direction,
+            Background = new SolidColorBrush(Colors.Page),
             RowDefinitions = { new() { Height = GridLength.Auto }, new() },
             Children = { Bar, Sidebar },
         };
         Grid.SetRow(Sidebar, 1);
         Content = Root;
         SetTitleBar(Bar);
+        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.Dark;
         _settings = ThemeSettings.CreateForWindowId(AppWindow.Id);
         _settings.Changed += (_, _) => ContrastChanges++;
     }
@@ -104,6 +111,7 @@ internal sealed partial class SidebarWindow : Window
 
     internal static class Colors
     {
+        public static readonly Color Page = Color.FromArgb(255, 20, 20, 30);
         public static readonly Color Pane = Color.FromArgb(255, 60, 20, 90);
         public static readonly Color Other = Color.FromArgb(255, 20, 90, 40);
         public static readonly Color Text = Color.FromArgb(255, 250, 240, 120);
