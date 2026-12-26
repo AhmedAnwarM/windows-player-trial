@@ -5,6 +5,7 @@ using PlayerTrial.Trial;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI;
+using WinRT;
 
 namespace CodeOnly;
 
@@ -30,6 +31,7 @@ internal static partial class Steps
         Application.Current.Exit();
     }
 
+    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
     private static async Task LookAsync(MainWindow window, Report report)
     {
         await PictureAsync(report, "1-start.png");

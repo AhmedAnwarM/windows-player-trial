@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <!-- From this version on the build warns about a cast that a native build would lose. -->
+    <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>
     <TargetPlatformMinVersion>10.0.19045.0</TargetPlatformMinVersion>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <!-- Lets a Mac or Linux check the code: dotnet build -t:Compile -r win-x64 -p:WindowsAppSDKSelfContained=false -->
@@ -16,6 +18,8 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <PublishAot>true</PublishAot>
+    <!-- 3 also warns about casts whose type a native build would leave out. -->
+    <CsWinRTAotWarningLevel>3</CsWinRTAotWarningLevel>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
+using WinRT;
 
 namespace CodeOnly;
 
@@ -22,6 +23,7 @@ internal static class Look
         },
     };
 
+    [DynamicWindowsRuntimeCast(typeof(Style))]
     public static Style Button() => (Style)XamlReader.Load("""
         <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
           <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -44,6 +46,7 @@ internal static class Look
         </Style>
         """);
 
+    [DynamicWindowsRuntimeCast(typeof(Style))]
     public static Style Page() => (Style)XamlReader.Load("""
         <Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Grid">
           <Setter Property="Background" Value="{ThemeResource Page}" />

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WinRT;
 
 namespace CodeOnly;
 
@@ -66,6 +67,7 @@ internal sealed partial class CardFactory : IElementFactory
         return card;
     }
 
+    [DynamicWindowsRuntimeCast(typeof(Button))]
     public void RecycleElement(ElementFactoryRecycleArgs args)
     {
         if (args.Element is Button card) _spare.Push(card);
