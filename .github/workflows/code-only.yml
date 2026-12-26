@@ -28,7 +28,7 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
-      ONLY: "" # "mode", "shop", "pad", "stage", "board", "finder", "life", "ink", "trip", "once" or "rest": that part alone; "" for all.
+      ONLY: rate # "rate", "mode", "shop", "pad", "stage", "board", "finder", "life", "ink", "trip", "once" or "rest": that part alone; "" for all.
     steps:
       - uses: actions/checkout@v5
 
@@ -62,6 +62,8 @@ jobs:
             Get-Content out/report/report.md
             Get-Content out/report/report.md >> $env:GITHUB_STEP_SUMMARY
           }
+          Start-Sleep 3
+          Get-CimInstance Win32_VideoController | ForEach-Object { "", "Afterwards the screen is $($_.CurrentHorizontalResolution)x$($_.CurrentVerticalResolution) at $($_.CurrentRefreshRate)." } | Tee-Object -Append out/report/report.md
           "Exit code: {0} (0x{0:X8})" -f $process.ExitCode
           if ($process.ExitCode -ne 0) {
             Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime' } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message
