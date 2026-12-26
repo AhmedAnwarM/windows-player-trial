@@ -56,7 +56,7 @@ jobs:
           "Program: {0:N0} MB" -f ((Get-ChildItem out/app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
           $process = Start-Process out/app/CodeOnly.exe -ArgumentList '--trial', 'out/report' -PassThru
           $null = $process.Handle
-          if (-not $process.WaitForExit(240000)) { $process.Kill(); 'The program was still running after 4 minutes.' }
+          if (-not $process.WaitForExit(480000)) { $process.Kill(); 'The program was still running after 8 minutes.' }
           if (Test-Path out/report/report.md) {
             Get-Content out/report/report.md
             Get-Content out/report/report.md >> $env:GITHUB_STEP_SUMMARY

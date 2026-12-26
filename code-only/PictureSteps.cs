@@ -39,7 +39,13 @@ internal static partial class Steps
                 var whole = new BitmapTransform { ScaledWidth = 80, ScaledHeight = 40 };
                 var all = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Rgba8, BitmapAlphaMode.Straight, whole, ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
                 var empty = (30 * 80 + 60) * 4;
-                report.Check($"{name}: what is see-through", all[0] > 180 && all[3] == 255 && all[empty + 3] == 0, $"red {all[0]} {all[3]}, nothing {all[empty + 3]}");
+                report.Note($"{name}: red first", $"{all[0]} {all[1]} {all[2]} {all[3]}, nothing {all[empty + 3]}");
+                foreach (var alpha in (BitmapAlphaMode[])[BitmapAlphaMode.Straight, BitmapAlphaMode.Premultiplied])
+                {
+                    all = (await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, alpha, whole, ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
+                    var blue = 30 * 80 * 4;
+                    report.Check($"{name}: blue first, {alpha}", all[2] > 180 && all[0] < 40 && all[blue] > 180 && all[blue + 2] < 40 && all[3] == 255 && all[empty + 3] == 0, $"red {all[0]} {all[1]} {all[2]} {all[3]}, blue {all[blue]} {all[blue + 1]} {all[blue + 2]}, nothing {all[empty + 3]}");
+                }
                 var made = new WriteableBitmap(20, 10);
                 pixels.CopyTo(made.PixelBuffer);
                 made.Invalidate();
