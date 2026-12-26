@@ -159,12 +159,12 @@ internal static partial class Steps
     }
 
     /// <summary>Whether a row of forty pixels in that colour is in the lower half: a button, not the field above it.</summary>
-    private static bool Holds(Screen.Shot shot, Windows.UI.Color colour)
+    private static bool Holds(Screen.Shot shot, Windows.UI.Color colour, double from = 0.55, double to = 0.65)
     {
-        for (var row = Area.Height * 11 / 20; row < Area.Height * 13 / 20; row += 4)
+        for (var row = (int)(Area.Height * from); row < (int)(Area.Height * to); row += 4)
         {
             var together = 0;
-            for (var column = Area.Width / 4; column < Area.Width * 3 / 4; column++)
+            for (var column = 0; column < Area.Width; column++)
             {
                 var (red, green, blue) = shot.At(column, row);
                 together = IsNear(Windows.UI.Color.FromArgb(255, red, green, blue), colour) ? together + 1 : 0;
@@ -176,14 +176,14 @@ internal static partial class Steps
 
     private static async Task HoldAsync(byte held, byte key)
     {
-        keybd_event(held, 0, 0, 0);
+        if (held != 0) keybd_event(held, 0, 0, 0);
         await Task.Delay(50);
         // The arrow keys are "extended" ones.
         var extended = key is Left ? 1u : 0u;
         keybd_event(key, 0, extended, 0);
         keybd_event(key, 0, extended | 2, 0);
         await Task.Delay(50);
-        keybd_event(held, 0, 2, 0);
+        if (held != 0) keybd_event(held, 0, 2, 0);
         await Task.Delay(150);
     }
 
