@@ -1,3 +1,4 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -13,10 +14,9 @@ internal sealed partial class PanelWindow : Window
     public static readonly Color On = Color.FromArgb(255, 200, 90, 30);
     public static readonly Color Off = Color.FromArgb(255, 30, 60, 120);
 
-    public PanelWindow(FlowDirection direction, bool byCharacter = true)
+    public PanelWindow(FlowDirection direction)
     {
-        _byCharacter = byCharacter;
-        Switch = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right };
+        Switch = new ToggleSwitch { OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, -10, -12, -10), HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(Switch, "One");
         foreach (var theme in (string[])["Light", "Default"])
         {
@@ -49,8 +49,6 @@ internal sealed partial class PanelWindow : Window
         };
     }
 
-    private readonly bool _byCharacter;
-
     public ToggleSwitch Switch { get; }
 
     public Grid Row { get; }
@@ -67,7 +65,6 @@ internal sealed partial class PanelWindow : Window
 
     public List<string> Seen { get; } = [];
 
-    public List<char> Characters { get; } = [];
 
     public ContentDialogResult? Result { get; private set; }
 
@@ -92,15 +89,12 @@ internal sealed partial class PanelWindow : Window
             RequestedTheme = ElementTheme.Dark,
             Content = new StackPanel { Spacing = 12, Children = { Said, digits } },
         };
-        // Refused before it arrives: setting the field's text again would send its cursor to the start.
-        digits.CharacterReceived += (_, came) =>
-        {
-            Characters.Add(came.Character);
-            if (_byCharacter && !char.IsControl(came.Character) && !char.IsAsciiDigit(came.Character)) came.Handled = true;
-        };
+        // A letter never arrives: taken out afterwards, it would send the field's cursor to the start.
         digits.PreviewKeyDown += (_, press) =>
         {
-            if (!_byCharacter && press.Key is >= Windows.System.VirtualKey.A and <= Windows.System.VirtualKey.Z) press.Handled = true;
+            var isForWriting = (int)press.Key is (>= 0x41 and <= 0x5A) or 0x20 or (>= 0xBA and <= 0xE2);
+            var isWithControl = InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (isForWriting && !isWithControl) press.Handled = true;
         };
         digits.PasswordChanged += (_, _) =>
         {
@@ -109,7 +103,7 @@ internal sealed partial class PanelWindow : Window
             var kept = string.Concat(typed.Where(char.IsAsciiDigit));
             if (kept != typed)
             {
-                digits.Password = kept;
+                digits.Password = "";
                 return;
             }
             if (kept.Length < 4) return;
