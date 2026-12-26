@@ -1,0 +1,28 @@
+# Gives the newest tried build a release of its own, which then never changes: name it in small-mpv/release.txt.
+name: Small mpv release
+on:
+  push:
+    branches: [main]
+    paths: [small-mpv/release.txt]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          name=$(cat small-mpv/release.txt)
+          gh release download small-mpv-newest -D new
+          cat > notes.md <<'END'
+          `libmpv-2.dll` for Windows, with only what plays films and channels: mpv 0.42.0 and FFmpeg 9.1, under the LGPL (2.1 or later).
+
+          Every source is a released version, unchanged. `small-mpv/build.sh` in this repository names each one with its commit, and builds the library again on any Linux PC. Each part's licence is inside the zip.
+          END
+          gh release create "$name" new/*.zip --target "$GITHUB_SHA" --title "$name" --notes-file notes.md
