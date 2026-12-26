@@ -15,6 +15,7 @@ internal sealed partial class WebWindow : Window
     public static readonly Color Around = Color.FromArgb(255, 90, 20, 90);
 
     private readonly HttpListener _server = new();
+    private string _opening = "";
 
     public WebWindow()
     {
@@ -58,7 +59,8 @@ internal sealed partial class WebWindow : Window
         };
         core.NavigationStarting += (_, link) =>
         {
-            if (!link.IsUserInitiated) return;
+            // The program's own request counts as the person's too.
+            if (!link.IsUserInitiated || link.Uri == _opening) return;
             link.Cancel = true;
             Said.Add($"link {link.Uri}");
         };
@@ -71,10 +73,23 @@ internal sealed partial class WebWindow : Window
         core.ProcessFailed += (_, end) => Said.Add($"process {end.ProcessFailedKind}");
     }
 
-    public void Go(string page)
+    /// <summary>Opens a page here, naming who asks.</summary>
+    public void Go(string page, string from = "http://a.made.up.app") => Open($"{Address}/{page}", from);
+
+    public void Open(string address, string from)
     {
-        var request = Web.CoreWebView2.Environment.CreateWebResourceRequest($"{Address}/{page}", "GET", null, "Referer: https://a.made.up.app");
-        Web.CoreWebView2.NavigateWithWebResourceRequest(request);
+        _opening = address;
+        Web.CoreWebView2.NavigateWithWebResourceRequest(Web.CoreWebView2.Environment.CreateWebResourceRequest(address, "GET", null, $"Referer: {from}"));
+    }
+
+    /// <summary>The same through the event for every request.</summary>
+    public void OpenNamed(string address, string from)
+    {
+        _opening = address;
+        var core = Web.CoreWebView2;
+        core.AddWebResourceRequestedFilter($"{address}*", CoreWebView2WebResourceContext.Document, CoreWebView2WebResourceRequestSourceKinds.Document);
+        core.WebResourceRequested += (_, request) => request.Request.Headers.SetHeader("Referer", from);
+        core.Navigate(address);
     }
 
     public async Task<string> AskAsync(string script) => await Web.ExecuteScriptAsync(script);

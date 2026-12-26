@@ -34,7 +34,8 @@ internal static partial class Steps
         await Task.Delay(500);
         await PictureAsync(report, "50-web.png");
         report.Check("a page", window.Said.Contains("loaded True 200 Unknown"), string.Join(", ", window.Said));
-        report.Check("asked with its own Referer", window.Asked.Contains("/good https://a.made.up.app/") || window.Asked.Contains("/good https://a.made.up.app"), string.Join(", ", window.Asked));
+        report.Check("asked with its own Referer", window.Asked.Any(asked => asked.StartsWith("/good http://a.made.up.app", StringComparison.Ordinal)), string.Join(", ", window.Asked));
+        await NamesAsync(window, report);
         report.Check("sound without a click", await window.AskAsync("window.sound") == "\"running\"", await window.AskAsync("window.sound"));
 
         var (x, y) = Middle(window, window.Web);
@@ -83,9 +84,36 @@ internal static partial class Steps
         window.Go("good");
         await SaidAsync(window, "loaded");
         report.Check("a server that doesn't answer", window.Said.Any(said => said.StartsWith("loaded False", StringComparison.Ordinal)), string.Join(", ", window.Said));
+        await VideoAsync(window, report);
         window.Web.Close();
         await Task.Delay(300);
         window.Close();
+    }
+
+    /// <summary>Who the page is told is asking, for a safe address and through the other way to say it.</summary>
+    private static async Task NamesAsync(WebWindow window, Report report)
+    {
+        window.Asked.Clear();
+        window.Said.Clear();
+        window.Go("good", "https://a.made.up.app");
+        await SaidAsync(window, "loaded");
+        report.Note("named with https, to a page without", $"{string.Join(", ", window.Asked)}; the page says {await window.AskAsync("document.referrer")}");
+        window.Asked.Clear();
+        window.Said.Clear();
+        window.OpenNamed($"{WebWindow.Address}/good?named", "http://a.made.up.app");
+        await SaidAsync(window, "loaded");
+        report.Note("named through the event", $"{string.Join(", ", window.Asked)}; the page says {await window.AskAsync("document.referrer")}");
+    }
+
+    /// <summary>YouTube's own example video in its own player.</summary>
+    private static async Task VideoAsync(WebWindow window, Report report)
+    {
+        window.Said.Clear();
+        window.Open("https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?autoplay=1&playsinline=1&rel=0", "https://a.made.up.app");
+        await SaidAsync(window, "loaded");
+        await Task.Delay(6000);
+        await PictureAsync(report, "53-video.png");
+        report.Note("a video", $"{string.Join(", ", window.Said)}; named {await window.AskAsync("document.referrer")}; it says {await window.AskAsync("(document.querySelector('.ytp-error')?.innerText ?? 'no error') + ', at ' + document.querySelector('video')?.currentTime + ', paused ' + document.querySelector('video')?.paused")}");
     }
 
     private static async Task SaidAsync(WebWindow window, string word)
