@@ -6,7 +6,7 @@ using PlayerTrial.Player;
 namespace PlayerTrial.Trial;
 
 /// <summary>Reads a file's sound as numbers with an mpv of its own.</summary>
-internal static unsafe class Sound
+internal static class Sound
 {
     private const int Rate = 12_000;
 
@@ -42,7 +42,7 @@ internal static unsafe class Sound
         return ((double)samples / Rate, took, first, loudest, problem);
     }
 
-    private static nint Start(string pipe, int from)
+    private static unsafe nint Start(string pipe, int from)
     {
         var mpv = MpvNative.mpv_create();
         foreach (var (option, value) in new[]
@@ -58,9 +58,9 @@ internal static unsafe class Sound
         return mpv;
     }
 
-    private static string? Load(nint mpv, string file) => MpvNative.mpv_command_async(mpv, 0, ["loadfile", file, null]) < 0 ? "not loaded" : null;
+    private static unsafe string? Load(nint mpv, string file) => MpvNative.mpv_command_async(mpv, 0, ["loadfile", file, null]) < 0 ? "not loaded" : null;
 
-    private static string? WaitForEnd(nint mpv)
+    private static unsafe string? WaitForEnd(nint mpv)
     {
         while (true)
         {
