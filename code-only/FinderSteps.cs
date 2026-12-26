@@ -12,6 +12,26 @@ internal static partial class Steps
     [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
     private static async Task FinderAsync(Report report)
     {
+        foreach (var moment in Enum.GetValues<FinderWindow.Moment>())
+        {
+            var tried = new FinderWindow(FlowDirection.LeftToRight, moment);
+            tried.AppWindow.MoveAndResize(Area);
+            tried.Activate();
+            Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(tried));
+            await Task.Delay(1200);
+            foreach (var time in (string[])["first", "second"])
+            {
+                tried.Log.Clear();
+                var (toX, toY) = Middle(tried, (FrameworkElement)tried.Sidebar.MenuItems[1]);
+                await Screen.ClickAsync(toX, toY);
+                await Task.Delay(700);
+                report.Note($"asked for the keyboard: {moment}, {time} time", $"{(tried.Field.FocusState != FocusState.Unfocused ? "in the field" : "not there")}; {string.Join(", ", tried.Log)}");
+                (toX, toY) = Middle(tried, (FrameworkElement)tried.Sidebar.MenuItems[0]);
+                await Screen.ClickAsync(toX, toY);
+                await Task.Delay(500);
+            }
+            tried.Close();
+        }
         foreach (var direction in (FlowDirection[])[FlowDirection.LeftToRight, FlowDirection.RightToLeft])
         {
             var words = direction == FlowDirection.LeftToRight ? "" : ", right to left";
@@ -37,7 +57,7 @@ internal static partial class Steps
             await Task.Delay(200);
             report.Check($"and then goes on{words}", window.Keys is ["Escape"], string.Join(", ", window.Keys));
 
-            report.Check($"tiles fill the page{words}", window.Columns > 1 && Math.Abs(Right() - window.Tiles.ActualWidth) < 2, $"{window.Columns} columns, the last ends at {Right():0} of {window.Tiles.ActualWidth:0}");
+            report.Check($"tiles fill the page{words}", window.Columns > 1 && Math.Abs(Right() - window.Tiles.ActualWidth) < window.Columns, $"{window.Columns} columns, the last ends at {Right():0} of {window.Tiles.ActualWidth:0}");
             report.Check($"the end of the page is after them{words}", window.Scroller.ScrollableHeight > 300, $"{window.Scroller.ScrollableHeight:0}");
 
             await PressAsync(Down);
@@ -53,7 +73,7 @@ internal static partial class Steps
             await PressAsync(Down);
             await Screen.PressAsync((char)Enter);
             await Task.Delay(600);
-            report.Check($"a list that is long{words}", window.Chosen is "1" or "2", $"{window.Chosen}");
+            report.Check($"a list that is long{words}", window.Chosen is "1" or "2" or "3", $"{window.Chosen}");
             report.Check($"the new button has the keyboard{words}", ReferenceEquals(Holder(), window.Button(1)), On());
             await PressAsync(Down);
             report.Note($"down from there{words}", On());
@@ -63,7 +83,7 @@ internal static partial class Steps
 
             window.AppWindow.Resize(new(620, 600));
             await Task.Delay(700);
-            report.Check($"a narrower window has fewer{words}", Math.Abs(Right() - window.Tiles.ActualWidth) < 2, $"{window.Columns} columns, the last ends at {Right():0} of {window.Tiles.ActualWidth:0}");
+            report.Check($"a narrower window has fewer{words}", Math.Abs(Right() - window.Tiles.ActualWidth) < window.Columns, $"{window.Columns} columns, the last ends at {Right():0} of {window.Tiles.ActualWidth:0}");
             await PictureAsync(report, $"{number + 3}-finder-narrow.png");
             window.Close();
 

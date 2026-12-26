@@ -31,6 +31,7 @@ internal static partial class Steps
             }
             if (Environment.GetEnvironmentVariable("ONLY") == "finder")
             {
+                await PanelAsync(report);
                 await FinderAsync(report);
                 return;
             }
@@ -50,6 +51,7 @@ internal static partial class Steps
             await RowsAsync(report);
             await BoardAsync(report);
             await FinderAsync(report);
+            await PanelAsync(report);
         }
         catch (Exception error)
         {

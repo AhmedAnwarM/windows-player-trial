@@ -11,13 +11,25 @@ namespace CodeOnly;
 /// <summary>A page to look for things: a sidebar that opens it, a field with a picture in front, buttons with lists, and grids of tiles under each other.</summary>
 internal sealed partial class FinderWindow : Window
 {
+    /// <summary>When the field asks for the keyboard after a click in the sidebar opened its page.</summary>
+    public enum Moment
+    {
+        Next,
+        NextAndLow,
+        Loaded,
+        LoadedAndLow,
+    }
+
     private readonly StackPanel _choices = new() { Orientation = Orientation.Horizontal, Spacing = 8, TabFocusNavigation = KeyboardNavigationMode.Once };
     private readonly UniformGridLayout _layout = new() { MinRowSpacing = 16, MinColumnSpacing = 16 };
 
-    public FinderWindow(FlowDirection direction)
+    public FinderWindow(FlowDirection direction, Moment moment = Moment.LoadedAndLow)
     {
         Field = new TextBox { PlaceholderText = "Look for something", Padding = new Thickness(44, 8, 8, 8) };
         Field.TextChanged += (_, _) => Changes++;
+        Field.Loaded += (_, _) => Log.Add("loaded");
+        Field.GotFocus += (_, _) => Log.Add("has it");
+        Field.LostFocus += (_, _) => Log.Add("lost it");
         Field.KeyDown += (_, press) =>
         {
             if (press.Key != VirtualKey.Escape || Field.Text.Length == 0) return;
@@ -78,12 +90,35 @@ internal sealed partial class FinderWindow : Window
         {
             var isFinder = asked.InvokedItem as string == "Finder";
             Page.Content = isFinder ? Finder : new TextBlock { Text = "Another page" };
-            if (isFinder) DispatcherQueue.TryEnqueue(() => Field.Focus(FocusState.Programmatic));
+            if (isFinder) Ask(moment);
         };
         var root = new Grid { FlowDirection = direction, RequestedTheme = ElementTheme.Dark, Children = { Sidebar } };
         root.KeyDown += (_, press) => Keys.Add($"{press.Key}");
         Content = root;
     }
+
+    private void Ask(Moment moment)
+    {
+        switch (moment)
+        {
+            case Moment.Next: DispatcherQueue.TryEnqueue(Focus); break;
+            case Moment.NextAndLow: DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Focus); break;
+            default:
+                Field.Loaded += Loaded;
+                break;
+        }
+
+        void Loaded(object sender, RoutedEventArgs loaded)
+        {
+            Field.Loaded -= Loaded;
+            if (moment == Moment.Loaded) Focus();
+            else DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Focus);
+        }
+
+        void Focus() => Log.Add($"asked {Field.Focus(FocusState.Programmatic)}");
+    }
+
+    public List<string> Log { get; } = [];
 
     public NavigationView Sidebar { get; }
 
