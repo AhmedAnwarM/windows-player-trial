@@ -8,7 +8,12 @@ internal static unsafe partial class MpvNative
     public const int FormatNone = 0;
     public const int FormatString = 1;
 
+    public const int FormatNumber = 4;
+    public const int FormatMap = 8;
+    public const int FormatBytes = 9;
+
     public const int EventNone = 0;
+    public const int EventCommandReply = 5;
     public const int EventShutdown = 1;
     public const int EventLogMessage = 2;
     public const int EventEndFile = 7;
@@ -52,6 +57,40 @@ internal static unsafe partial class MpvNative
     {
         public int Reason;
         public int Error;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    public struct Node
+    {
+        [FieldOffset(0)]
+        public long Number;
+
+        [FieldOffset(0)]
+        public byte* Text;
+
+        [FieldOffset(0)]
+        public NodeList* List;
+
+        [FieldOffset(0)]
+        public Bytes* Bytes;
+
+        [FieldOffset(8)]
+        public int Format;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NodeList
+    {
+        public int Count;
+        public Node* Values;
+        public byte** Names;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Bytes
+    {
+        public byte* Data;
+        public nuint Count;
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -18,6 +18,7 @@ internal sealed unsafe class Mpv
     private readonly nint handle;
     private readonly Action<string>? log;
     private readonly TaskCompletionSource closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource<(int, int, byte[], string)?> copied = new();
     private TaskCompletionSource<string?> started = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public Mpv((int Width, int Height) size, Action<string>? log)
@@ -55,6 +56,41 @@ internal sealed unsafe class Mpv
     }
 
     public void Command(params string[] words) => Check(mpv_command_async(handle, 0, [.. words, null]), words[0]);
+
+    /// <summary>The picture that shows, copied; without subtitles.</summary>
+    /// <returns>Blue, green, red and nothing, row after row; what it is said to be; and how long mpv's thread copied.</returns>
+    public Task<(int Width, int Height, byte[] Pixels, string Format)?> CopyAsync()
+    {
+        copied = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Check(mpv_command_async(handle, 77, ["screenshot-raw", "video", null]), "copy");
+        return copied.Task;
+    }
+
+    private static (int, int, byte[], string)? Copy(Event* reply)
+    {
+        if (reply->Error < 0 || reply->Data is null || ((Node*)reply->Data)->Format != FormatMap) return null;
+        var list = ((Node*)reply->Data)->List;
+        long width = 0, height = 0, stride = 0;
+        Bytes* bytes = null;
+        var format = "";
+        for (var place = 0; place < list->Count; place++)
+        {
+            var value = list->Values[place];
+            switch (Marshal.PtrToStringUTF8((nint)list->Names[place]))
+            {
+                case "w": width = value.Number; break;
+                case "h": height = value.Number; break;
+                case "stride": stride = value.Number; break;
+                case "format": format = Marshal.PtrToStringUTF8((nint)value.Text) ?? ""; break;
+                case "data": bytes = value.Bytes; break;
+            }
+        }
+        if (bytes is null) return null;
+        var pixels = new byte[width * height * 4];
+        for (var row = 0; row < height; row++) new ReadOnlySpan<byte>(bytes->Data + row * stride, (int)width * 4).CopyTo(pixels.AsSpan((int)(row * width * 4)));
+        for (var index = 3; index < pixels.Length; index += 4) pixels[index] = 255;
+        return ((int)width, (int)height, pixels, $"{format}, {stride} bytes a row, {bytes->Count >> 10} KB");
+    }
 
     public void Resize((int Width, int Height) size) => Command("set", "d3d11-composition-size", $"{size.Width}x{size.Height}");
 
@@ -96,6 +132,9 @@ internal sealed unsafe class Mpv
                     var property = (EventProperty*)next->Data;
                     var value = property->Format == FormatString ? Marshal.PtrToStringUTF8(*(nint*)property->Data) : null;
                     Changed?.Invoke(Marshal.PtrToStringUTF8((nint)property->Name)!, value);
+                    break;
+                case EventCommandReply when next->ReplyUserdata == 77:
+                    copied.TrySetResult(Copy(next));
                     break;
                 case EventPlaybackRestart:
                     started.TrySetResult(null);

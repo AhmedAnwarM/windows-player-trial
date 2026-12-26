@@ -133,6 +133,7 @@ internal sealed class Steps(MainWindow window, Report report)
         await SaveAsync("film");
         report.Check("the film's picture", Picture().Lit() > 0.5, $"{await ReadAsync("video-params/pixelformat")}, {await ReadAsync("video-params/gamma")}, decoder {await ReadAsync("hwdec-current")}, {await ReadAsync("frame-drop-count")} frames dropped");
         report.Check("the film's sound", await ReadAsync("audio-codec-name") == "eac3", $"{await ReadAsync("audio-codec-name")}, {await ReadAsync("audio-params/channel-count")} channels, {await ReadAsync("track-list/count")} tracks");
+        await CopiesAsync("the film");
         window.Player.Command("set", "aid", "2");
         report.Check("the second sound track", await BecomesAsync("audio-codec-name", "ac3"), await ReadAsync("current-tracks/audio/lang") ?? "none");
         window.Player.Command("seek", "50", "absolute");
@@ -144,6 +145,49 @@ internal sealed class Steps(MainWindow window, Report report)
         await JumpsAsync("jumps half a second after changing the sound", soundChanged: 500);
         // mpv loses the first picture of about one in six of these, so a player waits as above.
         await JumpsAsync("jumps right after changing the sound", soundChanged: 0, mustLand: false);
+    }
+
+    /// <summary>Copies of the picture that shows, while it plays: right in colour, and without holding up the film.</summary>
+    private async Task CopiesAsync(string what)
+    {
+        async Task<(int Dropped, int Late, double Place)> Now() =>
+            (int.Parse(await ReadAsync("frame-drop-count") ?? "0", CultureInfo.InvariantCulture), int.Parse(await ReadAsync("vo-delayed-frame-count") ?? "0", CultureInfo.InvariantCulture), await PlaceAsync());
+
+        var start = await Now();
+        await Task.Delay(4000);
+        var plain = await Now();
+        var waits = new List<long>();
+        (int Width, int Height, byte[] Pixels, string Format)? copy = null;
+        for (var index = 0; index < 8; index++)
+        {
+            var clock = Stopwatch.StartNew();
+            copy = await window.Player.CopyAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            waits.Add(clock.ElapsedMilliseconds);
+            await Task.Delay(500 - (int)Math.Min(450, clock.ElapsedMilliseconds));
+        }
+        var end = await Now();
+        report.Note($"{what}: copying", $"each {waits.Min()} to {waits.Max()} ms; dropped {plain.Dropped - start.Dropped} without and {end.Dropped - plain.Dropped} with, late {plain.Late - start.Late} without and {end.Late - plain.Late} with; {plain.Place - start.Place:0.0} and {end.Place - plain.Place:0.0} s played");
+        window.Player.Command("set", "pause", "yes");
+        await Task.Delay(500);
+        copy = await window.Player.CopyAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        await SaveAsync("copied-from");
+        if (copy is { } found)
+        {
+            var shot = new Screen.Shot(found.Width, found.Height, found.Pixels);
+            await shot.SaveAsync(report.PathOf($"{++shots:00}-copy.png"));
+            var (mine, shown) = (Mean(shot), Mean(Picture()));
+            report.Check($"{what}: the copy", shot.Lit() > 0.5, $"{found.Width}x{found.Height}, {found.Format}; its mean colour {mine}, on the screen {shown}");
+        }
+        else report.Fail($"{what}: the copy", "none came");
+        window.Player.Command("set", "pause", "no");
+
+        static string Mean(Screen.Shot shot)
+        {
+            long red = 0, green = 0, blue = 0;
+            for (var index = 0; index + 3 < shot.Pixels.Length; index += 4) (blue, green, red) = (blue + shot.Pixels[index], green + shot.Pixels[index + 1], red + shot.Pixels[index + 2]);
+            var count = shot.Pixels.Length / 4;
+            return $"{red / count}, {green / count}, {blue / count}";
+        }
     }
 
     /// <summary>Every jump must land where it was asked: a lost first picture lands at the next whole picture, 2 seconds on.</summary>
