@@ -1,11 +1,10 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Hosting;
 using PlayerTrial.Trial;
 using Windows.Graphics;
-using Windows.Media.Core;
-using Windows.Media.Playback;
 
 namespace CodeOnly;
 
@@ -22,8 +21,7 @@ internal static partial class Steps
         await Task.Delay(1500);
         report.Note("the pen's pieces", $"{window.Pieces}");
         await Screen.Take(area).SaveAsync(report.PathOf("120-ink.png"));
-        report.Check("nothing is uncovered yet, shortened strokes", Uncovered(window, window.Covered) == 0, $"{Uncovered(window, window.Covered)} points");
-        report.Check("nothing is uncovered yet, strokes without width", Uncovered(window, window.Sure) == 0, $"{Uncovered(window, window.Sure)} points");
+        foreach (var kind in Enum.GetValues<InkWindow.Kind>()) report.Note($"at the start, {kind}", $"{Uncovered(window, window.Places[(int)kind])} points");
 
         // The colours of the line at eight places around the box, for four places of a quarter of it.
         foreach (var offset in (float[])[0, 0.25f, 0.5f, 0.9f, 1.4f])
@@ -63,22 +61,21 @@ internal static partial class Steps
         window.Line.StartAnimation("TrimOffset", turn);
         mark.StartAnimation("Scale", grow);
         done.End();
-        // The program is busy, as while it builds its pages.
-        Thread.Sleep(800);
+        // Given to the compositor, and then the program is busy, as while it builds its pages.
+        await Task.Delay(50);
+        Thread.Sleep(750);
         var midway = Screen.Take(area);
         await midway.SaveAsync(report.PathOf("122-ink.png"));
-        var half = Uncovered(window, window.Sure);
-        await Task.Delay(300);
-        report.Note("still drawing", $"{half} points while the program was busy, then {Uncovered(window, window.Sure)}");
-        report.Check("the drawing goes on while the program is busy", half > 1000, $"{half} points");
+        var half = Uncovered(window, window.Places[0]);
+        Thread.Sleep(300);
+        var later = Uncovered(window, window.Places[0]);
+        report.Check("the drawing goes on while the program is busy", half > 100 && later > half, $"{half} points, then {later}");
         await Task.Delay(1500);
         report.Check("its end is told", hasEnded, "");
         await Screen.Take(area).SaveAsync(report.PathOf("123-ink.png"));
-        Same(report, window, "shortened strokes", 20, 20, window.Covered, 1);
-        Same(report, window, "strokes without width", 20, 20, window.Sure, 1);
-        Same(report, window, "twice the size", 20, 140, window.Large, 2);
-        report.Check("a mark grew", IsNear(ColourAt(ScreenX(window, 290), ScreenY(window, 610)), InkWindow.Left), "");
-        report.Note("a round glow, its middle and near its edge", $"{ColourAt(ScreenX(window, 430), ScreenY(window, 610))}, {ColourAt(ScreenX(window, 475), ScreenY(window, 610))}");
+        for (var kind = InkWindow.Kind.PaintUnderNothing; kind <= InkWindow.Kind.MaskedTwiceAsFine; kind++) Same(report, window, $"{kind}", 20, 10, window.Places[(int)kind], 1);
+        report.Check("a mark grew", IsNear(ColourAt(ScreenX(window, 690), ScreenY(window, 610)), InkWindow.Left), "");
+        report.Note("a round glow, its middle and near its edge", $"{ColourAt(ScreenX(window, 830), ScreenY(window, 610))}, {ColourAt(ScreenX(window, 875), ScreenY(window, 610))}");
         window.Close();
         await SoundAsync(report);
     }
@@ -106,17 +103,27 @@ internal static partial class Steps
             writer.Write(samples.Length * 2);
             foreach (var sample in samples) writer.Write(sample);
         }
-        List<string> heard = [];
-        using var player = new MediaPlayer { Volume = 0.8, AudioCategory = MediaPlayerAudioCategory.SoundEffects };
-        player.CommandManager.IsEnabled = false;
-        player.MediaOpened += (_, _) => heard.Add("opened");
-        player.MediaEnded += (_, _) => heard.Add("ended");
-        player.MediaFailed += (_, failure) => heard.Add($"failed: {failure.Error}");
-        player.Source = MediaSource.CreateFromUri(new Uri(file));
-        player.Play();
-        await Task.Delay(2500);
-        report.Note("a sound (these machines have no speakers)", string.Join(", ", heard));
+        // Windows' oldest way, from memory: no player, nothing in the media panel, and a new call stops it.
+        report.Check("a sound is taken", Play(File.ReadAllBytes(file)), $"error {Marshal.GetLastPInvokeError()}, {waveOutGetNumDevs()} speakers");
+        await Task.Delay(300);
+        report.Check("and stopped", PlaySoundW(0, 0, 0) != 0, "");
     }
+
+    private static GCHandle _playing;
+
+    private static bool Play(byte[] sound)
+    {
+        const uint later = 1, noDefault = 2, fromMemory = 4;
+        // Windows reads it while it plays, so it may not move.
+        _playing = GCHandle.Alloc(sound, GCHandleType.Pinned);
+        return PlaySoundW(_playing.AddrOfPinnedObject(), 0, later | noDefault | fromMemory) != 0;
+    }
+
+    [LibraryImport("winmm", SetLastError = true)]
+    private static partial int PlaySoundW(nint sound, nint module, uint flags);
+
+    [LibraryImport("winmm")]
+    private static partial uint waveOutGetNumDevs();
 
     private static int ScreenX(Window window, double x) => Corner(window).X + Scaled(window, x);
 
@@ -175,6 +182,6 @@ internal static partial class Steps
             ("top", 60, 0), ("top right", 111.2, 8.8), ("right", 120, 45), ("bottom right", 111.2, 81.2), ("bottom", 60, 90), ("bottom left", 8.8, 81.2), ("left", 0, 45),
             ("top left", 8.8, 8.8),
         ];
-        return string.Join(", ", places.Where(place => !IsNear(ColourAt(ScreenX(window, 30 + place.X), ScreenY(window, 570 + place.Y)), InkWindow.Page)).Select(place => place.Name));
+        return string.Join(", ", places.Where(place => !IsNear(ColourAt(ScreenX(window, 470 + place.X), ScreenY(window, 570 + place.Y)), InkWindow.Page)).Select(place => place.Name));
     }
 }

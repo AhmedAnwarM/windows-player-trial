@@ -31,29 +31,20 @@ internal sealed partial class InkWindow : Window
         Pen = compositor.CreatePropertySet();
         Pen.InsertScalar("Way", 0);
 
-        // Side by side: the ribbon itself, and the one that is uncovered, plain and at twice the size.
-        Place(Shape(Ribbon, Gradient()), 20, 20);
-        Uncover(Covered, 1, 1, trimOnly: true);
-        Place(Covered, 460, 20);
-        Uncover(Sure, 1, 1, trimOnly: false);
-        Place(Sure, 460, 140);
-        var big = Shape(Ribbon, Gradient());
-        big.RenderTransform = new ScaleTransform { ScaleX = 2, ScaleY = 2 };
-        Place(big, 20, 140);
-        Uncover(Large, 2, 1, trimOnly: false);
-        Place(Large, 20, 340);
-        Uncover(Finer, 2, 2, trimOnly: false);
-        Place(Finer, 20 + 2 * RibbonWidth + 40, 340);
+        // The ribbon itself, and what each part of uncovering it shows on its own.
+        Place(Shape(Ribbon, Gradient()), 20, 10);
+        foreach (var (kind, place) in Enum.GetValues<Kind>().Zip(Places)) Uncover(place, kind);
+        for (var place = 0; place < Places.Length; place++) Place(Places[place], place % 2 == 0 ? 460 : 20, 10 + 105 * ((place + 1) / 2));
 
         Ring(Runner, new Vector2(120, 90), 30, 10);
-        Place(Runner, 20, 560);
+        Place(Runner, 460, 560);
         Mark.Fill = new SolidColorBrush(Left);
-        Place(Mark, 240, 560);
+        Place(Mark, 640, 560);
         Glow.Fill = new RadialGradientBrush
         {
             GradientStops = { new GradientStop { Color = Left, Offset = 0 }, new GradientStop { Color = Color.FromArgb(0, Left.R, Left.G, Left.B), Offset = 1 } },
         };
-        Place(Glow, 380, 560);
+        Place(Glow, 780, 560);
     }
 
     public Canvas Root { get; } = new() { Background = new SolidColorBrush(Page), FlowDirection = FlowDirection.LeftToRight };
@@ -61,13 +52,8 @@ internal sealed partial class InkWindow : Window
     /// <summary>How far the pen went, from 0 to 1.</summary>
     public CompositionPropertySet Pen { get; }
 
-    public Canvas Covered { get; } = new();
-
-    public Canvas Sure { get; } = new();
-
-    public Canvas Large { get; } = new();
-
-    public Canvas Finer { get; } = new();
+    /// <summary>One for each <see cref="Kind"/>.</summary>
+    public Canvas[] Places { get; } = [.. Enum.GetValues<Kind>().Select(_ => new Canvas())];
 
     public Canvas Runner { get; } = new() { Width = 140, Height = 110 };
 
@@ -98,23 +84,56 @@ internal sealed partial class InkWindow : Window
     private static Microsoft.UI.Xaml.Shapes.Path Shape(string drawing, Brush colour) =>
         new() { Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), drawing), Fill = colour };
 
+    /// <summary>The ways to uncover it, and their parts.</summary>
+    public enum Kind
+    {
+        Strokes, StrokesOnSurface, PaintUnderNothing, PaintClippedAway, PaintOutOfSight, MaskedUnderNothing, MaskedClippedAway, MaskedOutOfSight, MaskedTwiceAsFine,
+    }
+
     /// <summary>
     /// The ribbon through a mask of short round strokes, each drawn as the pen comes to it. The ribbon itself stands in a part of the page
     /// that isn't seen.
     /// </summary>
-    /// <param name="size">How many times larger it is shown.</param>
-    /// <param name="detail">How many times finer it is painted before it is shown.</param>
-    private void Uncover(Canvas place, double size, double detail, bool trimOnly)
+    private void Uncover(Canvas place, Kind kind)
     {
         var compositor = Compositor;
-        var scale = (float)(size * detail);
-        var (width, height) = ((float)RibbonWidth * scale, (float)RibbonHeight * scale);
+        var detail = kind == Kind.MaskedTwiceAsFine ? 2f : 1;
+        var size = new Vector2((float)RibbonWidth, (float)RibbonHeight);
+        var strokes = Strokes(detail);
+        strokes.Size = size * detail;
+        if (kind == Kind.Strokes)
+        {
+            ElementCompositionPreview.SetElementChildVisual(place, strokes);
+            return;
+        }
         var ribbon = Shape(Ribbon, Gradient());
-        ribbon.RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale };
-        var unseen = new Canvas { Width = width, Height = height, Children = { ribbon } };
-        place.Children.Add(new Canvas { Opacity = 0, Children = { unseen } });
+        ribbon.RenderTransform = new ScaleTransform { ScaleX = detail, ScaleY = detail };
+        var unseen = new Canvas { Width = RibbonWidth * detail, Height = RibbonHeight * detail, Children = { ribbon } };
+        var around = new Canvas { Children = { unseen } };
+        if (kind is Kind.PaintUnderNothing or Kind.MaskedUnderNothing) around.Opacity = 0;
+        else if (kind is Kind.PaintClippedAway or Kind.MaskedClippedAway or Kind.MaskedTwiceAsFine) around.Clip = new RectangleGeometry { Rect = new(0, 0, 0, 0) };
+        else Canvas.SetLeft(around, -5000);
+        if (kind != Kind.StrokesOnSurface) place.Children.Add(around);
+
+        var (paint, mask) = (compositor.CreateVisualSurface(), compositor.CreateVisualSurface());
+        (paint.SourceVisual, paint.SourceSize) = (ElementCompositionPreview.GetElementVisual(unseen), size * detail);
+        (mask.SourceVisual, mask.SourceSize) = (strokes, size * detail);
+        var through = compositor.CreateMaskBrush();
+        (through.Source, through.Mask) = (compositor.CreateSurfaceBrush(paint), compositor.CreateSurfaceBrush(mask));
+        var shown = compositor.CreateSpriteVisual();
+        shown.Size = size;
+        shown.Brush = kind == Kind.StrokesOnSurface ? compositor.CreateSurfaceBrush(mask)
+            : kind is Kind.PaintUnderNothing or Kind.PaintClippedAway or Kind.PaintOutOfSight ? compositor.CreateSurfaceBrush(paint)
+            : through;
+        var seen = new Canvas { Width = RibbonWidth, Height = RibbonHeight };
+        ElementCompositionPreview.SetElementChildVisual(seen, shown);
+        place.Children.Add(seen);
+    }
+
+    private ShapeVisual Strokes(float scale)
+    {
+        var compositor = Compositor;
         var strokes = compositor.CreateShapeVisual();
-        strokes.Size = new Vector2(width, height);
         List<Vector2> points = [Way[0]];
         for (var curve = 0; curve + 3 < Way.Length; curve += 3)
         {
@@ -135,34 +154,17 @@ internal sealed partial class InkWindow : Window
             (line.Start, line.End, line.TrimEnd) = (points[point - 1] * scale, points[point] * scale, 0);
             var stroke = compositor.CreateSpriteShape(line);
             (stroke.StrokeBrush, stroke.StrokeStartCap, stroke.StrokeEndCap) = (white, CompositionStrokeCap.Round, CompositionStrokeCap.Round);
-            stroke.StrokeThickness = trimOnly ? 40 * scale : 0;
+            stroke.StrokeThickness = 40 * scale;
             var drawn = compositor.CreateExpressionAnimation("Clamp((pen.Way - before) / piece, 0, 1)");
             drawn.SetReferenceParameter("pen", Pen);
             drawn.SetScalarParameter("before", before / length);
             drawn.SetScalarParameter("piece", piece / length);
             line.StartAnimation("TrimEnd", drawn);
-            if (!trimOnly)
-            {
-                var wide = compositor.CreateExpressionAnimation("pen.Way > before ? width : 0");
-                wide.SetReferenceParameter("pen", Pen);
-                wide.SetScalarParameter("before", before / length);
-                wide.SetScalarParameter("width", 40 * scale);
-                stroke.StartAnimation("StrokeThickness", wide);
-            }
             strokes.Shapes.Add(stroke);
             before += piece;
             Pieces++;
         }
-        var (paint, mask) = (compositor.CreateVisualSurface(), compositor.CreateVisualSurface());
-        (paint.SourceVisual, paint.SourceSize) = (ElementCompositionPreview.GetElementVisual(unseen), new Vector2(width, height));
-        (mask.SourceVisual, mask.SourceSize) = (strokes, new Vector2(width, height));
-        var through = compositor.CreateMaskBrush();
-        (through.Source, through.Mask) = (compositor.CreateSurfaceBrush(paint), compositor.CreateSurfaceBrush(mask));
-        var shown = compositor.CreateSpriteVisual();
-        (shown.Size, shown.Brush) = (new Vector2(width, height) / (float)detail, through);
-        var seen = new Canvas { Width = width / detail, Height = height / detail };
-        ElementCompositionPreview.SetElementChildVisual(seen, shown);
-        place.Children.Add(seen);
+        return strokes;
     }
 
     /// <summary>A line that can run around a rounded box, its colours from left to right.</summary>
