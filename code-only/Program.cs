@@ -11,14 +11,16 @@ namespace CodeOnly;
 public static class Program
 {
     [STAThread]
-    public static void Main()
+    public static int Main(string[] words)
     {
+        if (words is ["--second"]) return Steps.Second();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         Application.Start(start =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App();
         });
+        return Environment.ExitCode;
     }
 }
 
