@@ -24,6 +24,11 @@ internal static partial class Steps
                 await StageAsync(report);
                 return;
             }
+            if (Environment.GetEnvironmentVariable("ONLY") == "board")
+            {
+                await BoardAsync(report);
+                return;
+            }
             window.AppWindow.MoveAndResize(Area);
             Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
             await Task.Delay(1500);
@@ -38,6 +43,7 @@ internal static partial class Steps
             await StageAsync(report);
             await BannerAsync(report);
             await RowsAsync(report);
+            await BoardAsync(report);
         }
         catch (Exception error)
         {
