@@ -27,6 +27,8 @@ internal static partial class Steps
             await SidebarAsync(report);
             await MirroredAsync(report);
             await FormAsync(report);
+            await PartsAsync(report);
+            await WebAsync(report);
             await BannerAsync(report);
             await RowsAsync(report);
         }
