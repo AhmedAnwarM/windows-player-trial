@@ -29,6 +29,11 @@ internal static partial class Steps
                 await BoardAsync(report);
                 return;
             }
+            if (Environment.GetEnvironmentVariable("ONLY") == "finder")
+            {
+                await FinderAsync(report);
+                return;
+            }
             window.AppWindow.MoveAndResize(Area);
             Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
             await Task.Delay(1500);
@@ -44,6 +49,7 @@ internal static partial class Steps
             await BannerAsync(report);
             await RowsAsync(report);
             await BoardAsync(report);
+            await FinderAsync(report);
         }
         catch (Exception error)
         {
