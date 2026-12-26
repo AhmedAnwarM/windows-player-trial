@@ -7,7 +7,6 @@ namespace CodeOnly;
 /// <summary>A web page inside the window: its request's own header, links that leave it, full screen, sound, and who hears Escape.</summary>
 internal static partial class Steps
 {
-    private const byte F11 = 0x7A;
 
     private static async Task WebAsync(Report report)
     {
@@ -35,7 +34,6 @@ internal static partial class Steps
         await PictureAsync(report, "50-web.png");
         report.Check("a page", window.Said.Contains("loaded True 200 Unknown"), string.Join(", ", window.Said));
         report.Check("asked with its own Referer", window.Asked.Any(asked => asked.StartsWith("/good http://a.made.up.app", StringComparison.Ordinal)), string.Join(", ", window.Asked));
-        await NamesAsync(window, report);
         report.Check("sound without a click", await window.AskAsync("window.sound") == "\"running\"", await window.AskAsync("window.sound"));
 
         var (x, y) = Middle(window, window.Web);
@@ -47,14 +45,13 @@ internal static partial class Steps
         window.Said.Clear();
         await Screen.ClickAsync(left + Scaled(window, 300), top + 50);
         await Task.Delay(600);
-        report.Check("a link in the page", window.Said.Contains($"link {WebWindow.Address}/elsewhere") && !window.Asked.Any(asked => asked.StartsWith("/elsewhere", StringComparison.Ordinal)), $"{string.Join(", ", window.Said)}; asked {string.Join(", ", window.Asked)}");
+        report.Check("a link in the page", window.Said.Contains($"link {WebWindow.Address}/elsewhere") && await window.AskAsync("location.pathname") == "\"/good\"", $"{string.Join(", ", window.Said)}; asked {string.Join(", ", window.Asked)}");
 
         window.Said.Clear();
         report.Note("the keyboard is on", On(window));
         await PressAsync(Escape);
-        await PressAsync(F11);
         await Task.Delay(400);
-        report.Note("Escape and F11 in the page", $"the window: {string.Join(", ", window.Said)}; the page: {await window.AskAsync("window.keys")}");
+        report.Note("Escape in the page", $"the window: {string.Join(", ", window.Said)}; the page: {await window.AskAsync("window.keys")}");
 
         window.Said.Clear();
         await Screen.ClickAsync(left + 60, top + Scaled(window, 170));
@@ -90,21 +87,6 @@ internal static partial class Steps
         window.Close();
     }
 
-    /// <summary>Who the page is told is asking, for a safe address and through the other way to say it.</summary>
-    private static async Task NamesAsync(WebWindow window, Report report)
-    {
-        window.Asked.Clear();
-        window.Said.Clear();
-        window.Go("good", "https://a.made.up.app");
-        await SaidAsync(window, "loaded");
-        report.Note("named with https, to a page without", $"{string.Join(", ", window.Asked)}; the page says {await window.AskAsync("document.referrer")}");
-        window.Asked.Clear();
-        window.Said.Clear();
-        window.OpenNamed($"{WebWindow.Address}/good?named", "http://a.made.up.app");
-        await SaidAsync(window, "loaded");
-        report.Note("named through the event", $"{string.Join(", ", window.Asked)}; the page says {await window.AskAsync("document.referrer")}");
-    }
-
     /// <summary>YouTube's own example video in its own player.</summary>
     private static async Task VideoAsync(WebWindow window, Report report)
     {
@@ -113,7 +95,11 @@ internal static partial class Steps
         await SaidAsync(window, "loaded");
         await Task.Delay(6000);
         await PictureAsync(report, "53-video.png");
-        report.Note("a video", $"{string.Join(", ", window.Said)}; named {await window.AskAsync("document.referrer")}; it says {await window.AskAsync("(document.querySelector('.ytp-error')?.innerText ?? 'no error') + ', at ' + document.querySelector('video')?.currentTime + ', paused ' + document.querySelector('video')?.paused")}");
+        var (x, y) = Middle(window, window.Web);
+        await Screen.ClickAsync(x, y);
+        await PressAsync(Escape);
+        await Task.Delay(500);
+        report.Note("a video", $"{string.Join(", ", window.Said)}; named {await window.AskAsync("document.referrer")}; it says {await window.AskAsync("(document.querySelector('[class*=error]')?.innerText ?? 'no error') + ', at ' + document.querySelector('video')?.currentTime + ', paused ' + document.querySelector('video')?.paused")}");
     }
 
     private static async Task SaidAsync(WebWindow window, string word)

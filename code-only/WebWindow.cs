@@ -16,6 +16,7 @@ internal sealed partial class WebWindow : Window
 
     private readonly HttpListener _server = new();
     private string _opening = "";
+    private string _from = "";
 
     public WebWindow()
     {
@@ -52,6 +53,14 @@ internal sealed partial class WebWindow : Window
         await Web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateWithOptionsAsync("", folder, options));
         var core = Web.CoreWebView2;
         Web.NavigationCompleted += (_, end) => Said.Add($"loaded {end.IsSuccess} {end.HttpStatusCode} {end.WebErrorStatus}");
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.Document, CoreWebView2WebResourceRequestSourceKinds.Document);
+        core.WebResourceRequested += (_, request) =>
+        {
+            if (request.Request.Uri == _opening) request.Request.Headers.SetHeader("Referer", _from);
+        };
+        // The window hears no key while the page has the keyboard.
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("addEventListener('keydown', key => { if (key.key === 'Escape') chrome.webview.postMessage('escape'); });");
+        core.WebMessageReceived += (_, message) => Said.Add($"message {message.WebMessageAsJson}");
         core.NewWindowRequested += (_, link) =>
         {
             link.Handled = true;
@@ -74,22 +83,13 @@ internal sealed partial class WebWindow : Window
     }
 
     /// <summary>Opens a page here, naming who asks.</summary>
-    public void Go(string page, string from = "http://a.made.up.app") => Open($"{Address}/{page}", from);
+    public void Go(string page) => Open($"{Address}/{page}", "http://a.made.up.app");
 
+    /// <summary>A Referer given with the navigation itself never arrives; one set in the event for the request does.</summary>
     public void Open(string address, string from)
     {
-        _opening = address;
-        Web.CoreWebView2.NavigateWithWebResourceRequest(Web.CoreWebView2.Environment.CreateWebResourceRequest(address, "GET", null, $"Referer: {from}"));
-    }
-
-    /// <summary>The same through the event for every request.</summary>
-    public void OpenNamed(string address, string from)
-    {
-        _opening = address;
-        var core = Web.CoreWebView2;
-        core.AddWebResourceRequestedFilter($"{address}*", CoreWebView2WebResourceContext.Document, CoreWebView2WebResourceRequestSourceKinds.Document);
-        core.WebResourceRequested += (_, request) => request.Request.Headers.SetHeader("Referer", from);
-        core.Navigate(address);
+        (_opening, _from) = (address, from);
+        Web.CoreWebView2.Navigate(address);
     }
 
     public async Task<string> AskAsync(string script) => await Web.ExecuteScriptAsync(script);
