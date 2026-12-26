@@ -30,7 +30,7 @@ internal sealed unsafe class Mpv
         {
             ("vo", "gpu-next"), ("gpu-api", "d3d11"), ("gpu-context", "d3d11"),
             ("d3d11-output-mode", "composition"), ("d3d11-composition-size", $"{size.Width}x{size.Height}"),
-            ("hwdec", "auto-safe"), ("ao", "wasapi,null"),
+            ("hwdec", "auto-safe"), ("ao", "wasapi,null"), ("deinterlace", "auto"),
             // The picture stays while nothing plays, and between two titles.
             ("force-window", "immediate"), ("idle", "yes"), ("keep-open", "yes"),
             // Windows' controls and our keys, not mpv's.

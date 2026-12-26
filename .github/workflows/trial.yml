@@ -19,9 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: intel, runtime: win-x64, native: true, machine: windows-2025, mpv: x86_64, sha: 8e5f77430efc53ef175804ba6618527e3af0448a0dcabf04d3cc72659d1a6fce }
+          - { name: intel, runtime: win-x64, native: true, machine: windows-2025, mpv: x86_64, small: true }
           - { name: intel-not-native, runtime: win-x64, native: false, machine: windows-2025, mpv: x86_64, sha: 8e5f77430efc53ef175804ba6618527e3af0448a0dcabf04d3cc72659d1a6fce }
-          - { name: arm, runtime: win-arm64, native: true, machine: windows-11-arm, mpv: aarch64, sha: e5092a8ec0878127fcac2c33d15c566c569bd9dcf13cee4829ae91a2770abbcb }
+          - { name: arm, runtime: win-arm64, native: true, machine: windows-11-arm, mpv: aarch64, small: true }
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 25
     env:
@@ -31,7 +31,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Download mpv (LGPL)
+      - name: Take the small mpv of this repository
+        if: matrix.small
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download small-mpv-newest -R ${{ github.repository }} -p libmpv-small-${{ matrix.mpv }}.zip -D download
+          Expand-Archive download/libmpv-small-${{ matrix.mpv }}.zip unpacked
+          New-Item -ItemType Directory lib/${{ matrix.runtime }} | Out-Null
+          Copy-Item unpacked/libmpv-2.dll lib/${{ matrix.runtime }}/
+
+      - name: Download mpv's own build (LGPL), to compare with
+        if: ${{ !matrix.small }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
