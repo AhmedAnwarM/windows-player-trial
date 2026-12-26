@@ -1,0 +1,67 @@
+name: Code only
+on:
+  push:
+    branches: [main]
+    paths: [code-only/**, src/Trial/**, .github/workflows/code-only.yml]
+  workflow_dispatch:
+
+# Write, only to keep each machine's report in its own branch of this repository.
+permissions:
+  contents: write
+
+concurrency:
+  group: code-only
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: code-only-native, native: true }
+          - { name: code-only, native: false }
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet publish code-only -c Release -r win-x64 -p:PublishAot=${{ matrix.native }} -o out/app
+
+      - name: Run
+        shell: pwsh
+        run: |
+          "Program: {0:N0} MB" -f ((Get-ChildItem out/app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          $process = Start-Process out/app/CodeOnly.exe -ArgumentList '--trial', 'out/report' -PassThru
+          $null = $process.Handle
+          if (-not $process.WaitForExit(120000)) { $process.Kill(); 'The program was still running after 2 minutes.' }
+          if (Test-Path out/report/report.md) {
+            Get-Content out/report/report.md
+            Get-Content out/report/report.md >> $env:GITHUB_STEP_SUMMARY
+          }
+          "Exit code: {0} (0x{0:X8})" -f $process.ExitCode
+          if ($process.ExitCode -ne 0) {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime' } -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Message
+            exit 1
+          }
+
+      # A branch per machine, always one commit: pictures are easier to look at there than in a zip.
+      - name: Keep the report
+        if: always()
+        shell: bash
+        run: |
+          [ -d out/report ] || exit 0
+          cd out/report
+          git init -q -b report
+          git add -A
+          git -c user.name=trial -c user.email=trial@users.noreply.github.com commit -qm "Run ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "report:report-${{ matrix.name }}"

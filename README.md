@@ -6,6 +6,7 @@ GitHub's Windows machines build it for Intel and ARM, press its buttons with a r
 
 - `src/Player`: mpv, the picture in the window, and the one connection it reads from.
 - `src/Trial`: a local server that counts connections, and the steps that drive the window.
+- `code-only`: a second small window written without markup files, so a Mac or Linux can check all of its code.
 - `media`: two made-up clips (FFmpeg's test pattern and tones). Nothing in here is real content.
 
 **The answer is yes** (25 December 2026, mpv 0.42, .NET 10, on both kinds of machine):
