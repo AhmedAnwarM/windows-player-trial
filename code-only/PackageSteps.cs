@@ -30,5 +30,6 @@ internal static partial class Steps
         report.Note("its own files", $"start {count}; asked for {file}; in the package's folder: {File.Exists(inside)} ({inside})");
         report.Check("an update keeps them", count == version.Build, $"start {count} of version {version.Build}");
         await PictureAsync(report, "170-package.png");
+        await ShopAsync(window, report);
     }
 }
