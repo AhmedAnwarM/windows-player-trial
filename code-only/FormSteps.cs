@@ -22,7 +22,8 @@ internal static partial class Steps
         Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
         await Task.Delay(1500);
         await PictureAsync(report, "20-form.png");
-        report.Check("items found by their class", window.Found() == "Second, 2 buttons, selected True", window.Found());
+        report.Check("items found by their class", window.Found() is "Second, 2 buttons, selected Second", window.Found());
+        report.Check("choosing by code tells nobody", window.Invoked.Count == 0, $"{window.Invoked.Count}");
 
         // Colours
         var (x, y) = Middle(window, window.Field);
@@ -31,12 +32,15 @@ internal static partial class Steps
         (x, y) = Middle(window, window.Go);
         var resting = ColourAt(x - Scaled(window, 100), y);
         Screen.SetCursorPos(x, y);
-        await Task.Delay(500);
+        mouse_event(1, 2, 0, 0, 0);
+        await Task.Delay(700);
         var hovered = ColourAt(x - Scaled(window, 100), y);
         report.Check("a button's own colours", IsNear(resting, FormWindow.Resting) && IsNear(hovered, FormWindow.Hovered), $"{resting}, then {hovered}");
 
         // The arrow points left: its left half is emptier than its right half at the top.
-        report.Note("an arrow, left to right", Halves(window));
+        var side = window.Parts.TransformToVisual(window.First).TransformPoint(default).X;
+        report.Check("the column is in the middle", Math.Abs(side * 2 + window.Parts.ActualWidth - window.First.ActualWidth) < 4, $"{side:0} from the side, {window.Parts.ActualWidth:0} of {window.First.ActualWidth:0} wide");
+        report.Note("an arrow, left to right", Halves(window, window.Mark));
 
         // Keys
         window.Field.Focus(FocusState.Programmatic);
@@ -109,7 +113,8 @@ internal static partial class Steps
         window.AppWindow.MoveAndResize(Area);
         window.Activate();
         await Task.Delay(1200);
-        report.Note("the same arrow, right to left", Halves(window));
+        report.Note("the same arrow, right to left", Halves(window, window.Mark));
+        report.Note("told not to turn", Halves(window, window.Unturned));
         await PictureAsync(report, "24-form-right-to-left.png");
         window.Close();
     }
@@ -124,6 +129,8 @@ internal static partial class Steps
         var colour = ColourAt(x, y - Scaled(window, 45));
         await PictureAsync(report, "23-question.png");
         report.Check("a question's own colour", IsNear(colour, FormWindow.DialogColour), $"{colour}");
+        var buttons = Screen.Take(new(Area.X, Area.Y, Area.Width, Area.Height));
+        report.Check("its buttons' colours", Holds(buttons, FormWindow.Hovered) && Holds(buttons, FormWindow.FieldColour), "seen in the picture");
         report.Check("typing goes into it", field.FocusState != FocusState.Unfocused, $"{field.FocusState}");
         await Screen.PressAsync('A');
         await Screen.PressAsync((char)Enter);
@@ -134,9 +141,9 @@ internal static partial class Steps
     }
 
     /// <summary>How much of the arrow's colour is in each half of its picture.</summary>
-    private static string Halves(FormWindow window)
+    private static string Halves(FormWindow window, FrameworkElement mark)
     {
-        var (x, y) = Middle(window, window.Mark);
+        var (x, y) = Middle(window, mark);
         var side = Scaled(window, 96);
         var shot = Screen.Take(new(x - side / 2, y - side / 2, side, side));
         var (left, right) = (0, 0);
@@ -149,6 +156,22 @@ internal static partial class Steps
                 else right++;
             }
         return $"left {left}, right {right}";
+    }
+
+    /// <summary>Whether a row of forty pixels in that colour is in the lower half: a button, not the field above it.</summary>
+    private static bool Holds(Screen.Shot shot, Windows.UI.Color colour)
+    {
+        for (var row = Area.Height * 11 / 20; row < Area.Height * 13 / 20; row += 4)
+        {
+            var together = 0;
+            for (var column = Area.Width / 4; column < Area.Width * 3 / 4; column++)
+            {
+                var (red, green, blue) = shot.At(column, row);
+                together = IsNear(Windows.UI.Color.FromArgb(255, red, green, blue), colour) ? together + 1 : 0;
+                if (together >= 40) return true;
+            }
+        }
+        return false;
     }
 
     private static async Task HoldAsync(byte held, byte key)

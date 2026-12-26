@@ -60,7 +60,9 @@ internal sealed partial class FormWindow : Window
             Secret.Focus(FocusState.Programmatic);
         };
         _parts = new StackPanel { Spacing = 12, MaxWidth = 500, Children = { Field, Secret, Go, Pick, Mark } };
-        First = new ScrollViewer { Content = _parts, Padding = new Thickness(30) };
+        Unturned = new Viewbox { Width = 96, Height = 96, Child = new PathIcon { Data = Shape(Arrow), Width = 24, Height = 24, Foreground = new SolidColorBrush(ArrowColour), FlowDirection = FlowDirection.LeftToRight }, HorizontalAlignment = HorizontalAlignment.Left };
+        _parts.Children.Add(Unturned);
+        First = new ScrollViewer { Content = new Grid { Padding = new Thickness(30), Children = { _parts } } };
         Second = new StackPanel { Children = { Button("Only here", () => { }) } };
         Sidebar = new NavigationView
         {
@@ -111,6 +113,10 @@ internal sealed partial class FormWindow : Window
 
     public Viewbox Mark { get; }
 
+    public Viewbox Unturned { get; }
+
+    public StackPanel Parts => _parts;
+
     public FrameworkElement First { get; }
 
     public FrameworkElement Second { get; }
@@ -138,13 +144,16 @@ internal sealed partial class FormWindow : Window
     {
         var item = Sidebar.MenuItems.Concat(Sidebar.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(item => item.Tag is int tag && tag == 1);
         var buttons = _parts.Children.OfType<Button>().Count();
-        if (item is not null) Sidebar.SelectedItem = item;
-        return $"{item?.Content}, {buttons} buttons, selected {ReferenceEquals(Sidebar.SelectedItem, item)}";
+        Sidebar.SelectedItem = item;
+        return $"{item?.Content}, {buttons} buttons, selected {(Sidebar.SelectedItem is NavigationViewItem chosen ? chosen.Content : "nothing")}";
     }
 
+    [DynamicWindowsRuntimeCast(typeof(UIElement))]
     public bool Say(string words)
     {
-        var peer = FrameworkElementAutomationPeer.FromElement(Root) ?? FrameworkElementAutomationPeer.CreatePeerForElement(Root);
+        AutomationPeer? peer = null;
+        for (DependencyObject? place = _parts; place is not null && peer is null; place = VisualTreeHelper.GetParent(place))
+            if (place is UIElement element) peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
         peer?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.ImportantMostRecent, words, "Sample");
         return peer is not null;
     }
@@ -163,7 +172,7 @@ internal sealed partial class FormWindow : Window
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
         };
-        Colour(dialog, new() { ["ContentDialogBackground"] = DialogColour, ["ContentDialogTopOverlay"] = DialogColour });
+        Colour(dialog, new() { ["ContentDialogBackground"] = DialogColour, ["ContentDialogTopOverlay"] = DialogColour, ["AccentButtonBackground"] = Hovered, ["ButtonBackground"] = FieldColour });
         field.KeyDown += (_, press) =>
         {
             if (press.Key != VirtualKey.Enter) return;
@@ -176,7 +185,7 @@ internal sealed partial class FormWindow : Window
 
     private static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
-    private static NavigationViewItem Item(string name, int tag) => new() { Content = name, Tag = tag, SelectsOnInvoked = false };
+    private static NavigationViewItem Item(string name, int tag) => new() { Content = name, Tag = tag };
 
     private static T Painted<T>(T field) where T : Control
     {
