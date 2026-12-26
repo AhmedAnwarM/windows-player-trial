@@ -46,10 +46,18 @@ internal static partial class Steps
         await Task.Delay(700);
         report.Check("a wheel that tilts", first.Scroll.HorizontalOffset > before, $"row {before:0}, then {first.Scroll.HorizontalOffset:0}");
         before = first.Scroll.HorizontalOffset;
+        first.Seen.Clear();
         (x, y) = Middle(window, first.Arrow);
         await Screen.ClickAsync(x, y);
         await Task.Delay(900);
-        report.Check("the arrow moves it", first.Scroll.HorizontalOffset > before + 300, $"row {before:0}, then {first.Scroll.HorizontalOffset:0}");
+        report.Check("the arrow moves it", first.Scroll.HorizontalOffset > before + 300, $"row {before:0}, then {first.Scroll.HorizontalOffset:0}, {first.Clicks} clicks, {string.Join(' ', first.Seen)}, {first.Scroll.ViewportWidth:0} of {first.Scroll.ExtentWidth:0}");
+        before = first.Scroll.HorizontalOffset;
+        first.Scroll.ScrollBy(700, 0);
+        await Task.Delay(900);
+        report.Check("as far without the mouse", first.Scroll.HorizontalOffset > before + 300, $"row {before:0}, then {first.Scroll.HorizontalOffset:0}");
+        await Screen.ClickAsync(x, y);
+        await Task.Delay(900);
+        report.Note("the arrow once more", $"row {first.Scroll.HorizontalOffset:0}, {first.Clicks} clicks, {string.Join(' ', first.Seen)}");
         await PictureAsync(report, "31-moved.png");
 
         // A row that comes back is where it was left
@@ -137,6 +145,7 @@ internal static partial class Steps
         report.Check("a menu's own colour", isOwn, "seen in the picture");
         await PressAsync(Escape);
         await Task.Delay(400);
+        foreach (var shelf in window.List.Made) shelf.Scroll.ScrollTo(0, 0, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
         report.Note("after the menu", On(window));
         window.Asked.Clear();
         window.Scroller.ChangeView(null, 0, null, true);

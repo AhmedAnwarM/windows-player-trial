@@ -21,6 +21,8 @@ internal sealed partial class RowsWindow : Window
         Title = "Rows";
         List = new Parts<Shelf>(new StackLayout { Spacing = 24 }, () => new Shelf(this), (shelf, place) => shelf.Fill(place), shelf => shelf.Empty()) { Count = Rows };
         List.List.XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
+        // Its own way is one stop for all it holds.
+        List.List.TabFocusNavigation = KeyboardNavigationMode.Local;
         Scroller = new ScrollViewer { Content = new StackPanel { Children = { new Button { Content = "First" }, List.List } } };
         Grid = new Parts<Card>(Layout, () => new Card(this) { Width = Layout.MinItemWidth }, (card, place) => card.Fill($"{place}"), card => card.Empty());
         Grid.List.XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled;
@@ -109,10 +111,31 @@ internal sealed partial class Shelf : StackPanel
             IgnoredInputKinds = ScrollingInputKinds.MouseWheel,
         };
         Arrow = new Button { Content = ">", Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, IsTabStop = false, Visibility = Visibility.Collapsed };
-        Arrow.Click += (_, _) => Scroll.ScrollBy(Scroll.ViewportWidth * 0.8, 0);
+        Arrow.Click += (_, _) =>
+        {
+            Clicks++;
+            Scroll.ScrollBy(Scroll.ViewportWidth * 0.8, 0);
+        };
+        Arrow.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => Seen.Add("pressed")), true);
+        Arrow.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => Seen.Add("released")), true);
         var strip = new Grid { Children = { Scroll, Arrow } };
-        strip.PointerEntered += (_, _) => Arrow.Visibility = Visibility.Visible;
-        strip.PointerExited += (_, _) => Arrow.Visibility = Visibility.Collapsed;
+        strip.PointerEntered += (_, _) =>
+        {
+            Seen.Add("in");
+            Arrow.Visibility = Visibility.Visible;
+        };
+        strip.PointerExited += (_, _) =>
+        {
+            Seen.Add("out");
+            Arrow.Visibility = Visibility.Collapsed;
+        };
+        // At a row's end the arrow keys would go on to another row.
+        Cards.List.KeyDown += (_, key) =>
+        {
+            if (key.Key is not (Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)) return;
+            var goesOn = key.Key == Windows.System.VirtualKey.Right == (FlowDirection == FlowDirection.LeftToRight);
+            key.Handled = At(goesOn ? Cards.Count - 1 : 0) is { FocusState: not FocusState.Unfocused };
+        };
         strip.PointerWheelChanged += (_, turn) =>
         {
             var wheel = turn.GetCurrentPoint(this).Properties;
@@ -134,6 +157,13 @@ internal sealed partial class Shelf : StackPanel
     public ScrollView Scroll { get; }
 
     public Button Arrow { get; }
+
+    public int Clicks { get; private set; }
+
+    /// <summary>What the pointer did, in order.</summary>
+    public List<string> Seen { get; } = [];
+
+    private Card? At(int place) => Cards.At(place);
 
     public void Fill(int place)
     {
