@@ -124,8 +124,15 @@ internal sealed partial class Shelf : StackPanel
             Seen.Add("in");
             Arrow.Visibility = Visibility.Visible;
         };
-        strip.PointerExited += (_, _) =>
+        strip.PointerExited += (_, left) =>
         {
+            // Moving between the parts inside says so too, and hiding the arrow then loses the click on it.
+            var place = left.GetCurrentPoint(strip).Position;
+            if (place.X > 0 && place.Y > 0 && place.X < strip.ActualWidth && place.Y < strip.ActualHeight)
+            {
+                Seen.Add("inside");
+                return;
+            }
             Seen.Add("out");
             Arrow.Visibility = Visibility.Collapsed;
         };

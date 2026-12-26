@@ -20,9 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: code-only-native, native: true }
-          - { name: code-only, native: false }
-    runs-on: windows-2025
+          - { name: code-only-native, native: true, runs-on: windows-2025, cpu: x64 }
+          - { name: code-only, native: false, runs-on: windows-2025, cpu: x64 }
+          - { name: code-only-arm, native: false, runs-on: windows-11-arm, cpu: arm64 }
+    runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 20
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
@@ -35,7 +36,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build
-        run: dotnet publish code-only -c Release -r win-x64 -p:PublishAot=${{ matrix.native }} -p:OnlyWinUI=${{ matrix.native }} -o out/app
+        run: dotnet publish code-only -c Release -r win-${{ matrix.cpu }} -p:PublishAot=${{ matrix.native }} -p:OnlyWinUI=${{ matrix.native }} -o out/app
 
       - name: Run
         shell: pwsh
