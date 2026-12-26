@@ -2,7 +2,7 @@ name: Package
 on:
   push:
     branches: [main]
-    paths: [code-only/Package.appxmanifest, code-only/PackageSteps.cs, code-only/Strings/**, code-only/Assets/**, .github/workflows/package.yml]
+    paths: [code-only/Package.appxmanifest, code-only/PackageSteps.cs, code-only/Strings/**, code-only/Assets/**, code-only/scripts/**, .github/workflows/package.yml]
   workflow_dispatch:
 
 permissions:
@@ -53,6 +53,13 @@ jobs:
             if ($LASTEXITCODE) { exit 1 }
           }
           Get-ChildItem out -Recurse -File | ForEach-Object { '{0,12:N0}  {1}' -f $_.Length, $_.FullName }
+
+      - name: Both packages in one go, unsigned
+        if: matrix.cpu == 'x64'
+        shell: pwsh
+        run: |
+          ./code-only/scripts/package.ps1 -Testers
+          Get-ChildItem code-only/build/store | Select-Object Name, Length
 
       - name: Install, use, update, use, remove
         shell: pwsh
