@@ -134,6 +134,7 @@ internal sealed class Steps(MainWindow window, Report report)
         report.Check("the film's picture", Picture().Lit() > 0.5, $"{await ReadAsync("video-params/pixelformat")}, {await ReadAsync("video-params/gamma")}, decoder {await ReadAsync("hwdec-current")}, {await ReadAsync("frame-drop-count")} frames dropped");
         report.Check("the film's sound", await ReadAsync("audio-codec-name") == "eac3", $"{await ReadAsync("audio-codec-name")}, {await ReadAsync("audio-params/channel-count")} channels, {await ReadAsync("track-list/count")} tracks");
         await CopiesAsync("the film");
+        await SoundAsync();
         window.Player.Command("set", "aid", "2");
         report.Check("the second sound track", await BecomesAsync("audio-codec-name", "ac3"), await ReadAsync("current-tracks/audio/lang") ?? "none");
         window.Player.Command("seek", "50", "absolute");
@@ -145,6 +146,16 @@ internal sealed class Steps(MainWindow window, Report report)
         await JumpsAsync("jumps half a second after changing the sound", soundChanged: 500);
         // mpv loses the first picture of about one in six of these, so a player waits as above.
         await JumpsAsync("jumps right after changing the sound", soundChanged: 0, mustLand: false);
+    }
+
+    /// <summary>A second mpv, silent and unseen, hands its sound to the program through a pipe, as fast as it can.</summary>
+    private async Task SoundAsync()
+    {
+        foreach (var from in (int[])[0, 20])
+        {
+            var found = await Task.Run(() => Sound.HearAsync(Path.Combine(AppContext.BaseDirectory, "media", "film.mkv"), from));
+            report.Check($"the sound alone, from {from} s", found.Seconds > 5 && found.Problem is null, $"{found.Seconds:0.00} s of sound in {found.Took} ms, {found.First} ms to the first; loudest {found.Loudest:0.00}; {found.Problem ?? "no problem"}");
+        }
     }
 
     /// <summary>Copies of the picture that shows, while it plays: right in colour, and without holding up the film.</summary>
