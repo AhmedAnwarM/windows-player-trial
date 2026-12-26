@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -27,6 +28,10 @@ public sealed partial class App : Application, IXamlMetadataProvider
     private readonly XamlControlsXamlMetaDataProvider _controls = new();
     private MainWindow? _window;
 
+    private const uint ByName = 8;
+
+    public static string Taken { get; private set; } = "";
+
     public static string Spoken { get; private set; } = "";
 
     public IXamlType GetXamlType(Type type) => _controls.GetXamlType(type);
@@ -34,6 +39,9 @@ public sealed partial class App : Application, IXamlMetadataProvider
     public IXamlType GetXamlType(string fullName) => _controls.GetXamlType(fullName);
 
     public XmlnsDefinition[] GetXmlnsDefinitions() => _controls.GetXmlnsDefinitions();
+
+    [LibraryImport("kernel32", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    private static partial int SetProcessPreferredUILanguages(uint flags, string languages, out uint count);
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -44,7 +52,12 @@ public sealed partial class App : Application, IXamlMetadataProvider
         try
         {
             // Before any control exists. Windows speaks English here.
-            if (Environment.GetEnvironmentVariable("ONLY") == "life") Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = "ar";
+            if (Environment.GetEnvironmentVariable("ONLY") == "life")
+            {
+                Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = "ar";
+                // The older controls take their words from the program's own languages instead.
+                Taken = SetProcessPreferredUILanguages(ByName, "ar-SA\0\0", out var count) != 0 ? $"{count} taken" : $"error {Marshal.GetLastPInvokeError()}";
+            }
             Spoken = Microsoft.Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride;
         }
         catch (Exception error)

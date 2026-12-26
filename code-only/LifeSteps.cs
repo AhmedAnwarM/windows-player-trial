@@ -32,9 +32,10 @@ internal static partial class Steps
         await Task.Delay(1500);
         List<string> names = [];
         Collect(root, names);
-        report.Note("the language", $"{App.Spoken}; {string.Join(", ", Microsoft.Windows.Globalization.ApplicationLanguages.Languages)}");
+        report.Note("the language", $"{App.Spoken}; {App.Taken}; {System.Globalization.CultureInfo.CurrentUICulture.Name}; {string.Join(", ", Microsoft.Windows.Globalization.ApplicationLanguages.Languages)}");
         report.Note("the controls' own words", string.Join(" | ", names.Distinct()));
         report.Check("the controls speak it", names.Exists(name => name.Any(letter => letter is >= 'ء' and <= 'ي')), $"{toggle.OnContent}");
+        report.Check("the older ones too", !names.Contains("On") && !names.Contains("Show Password"), "");
         await PictureAsync(report, "110-language.png");
 
         report.Note("heard at the start", string.Join(", ", Heard));
