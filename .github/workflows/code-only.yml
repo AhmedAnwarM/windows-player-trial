@@ -35,7 +35,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build
-        run: dotnet publish code-only -c Release -r win-x64 -p:PublishAot=${{ matrix.native }} -o out/app
+        run: dotnet publish code-only -c Release -r win-x64 -p:PublishAot=${{ matrix.native }} -p:OnlyWinUI=${{ matrix.native }} -o out/app
 
       - name: Run
         shell: pwsh

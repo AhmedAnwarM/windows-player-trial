@@ -41,8 +41,9 @@ public sealed partial class App : Application, IXamlMetadataProvider
         UnhandledException += (_, crash) => report?.Fail("unhandled error", $"{crash.Message} {crash.Exception}");
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         Resources.MergedDictionaries.Add(Look.Colours());
+        SidebarWindow.Paint(Resources);
         _window = new MainWindow();
         _window.Activate();
-        if (report is not null) _ = Steps.RunAsync(_window, Resources, report);
+        if (report is not null) _ = Steps.RunAsync(_window, report);
     }
 }

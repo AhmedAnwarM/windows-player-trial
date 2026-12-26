@@ -23,7 +23,11 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- The whole SDK, or only the windows and controls: without the AI, search and widget parts. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" Condition="'$(OnlyWinUI)' != 'true'" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" Condition="'$(OnlyWinUI)' == 'true'" />
+    <!-- Only to check the code on a Mac or Linux. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" Condition="'$(OnlyWinUI)' == 'true' and '$(WindowsAppSDKSelfContained)' != 'true'" />
     <Compile Include="../src/Trial/Screen.cs;../src/Trial/Report.cs" LinkBase="Trial" />
     <Content Include="Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

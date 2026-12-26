@@ -14,7 +14,7 @@ internal static partial class Steps
 {
     private static readonly RectInt32 Area = new(20, 20, 960, 600);
 
-    public static async Task RunAsync(MainWindow window, ResourceDictionary app, Report report)
+    public static async Task RunAsync(MainWindow window, Report report)
     {
         try
         {
@@ -23,7 +23,8 @@ internal static partial class Steps
             await Task.Delay(1500);
             await LookAsync(window, report);
             Protect(report);
-            await SidebarAsync(app, report);
+            await SidebarAsync(false, report);
+            await SidebarAsync(true, report);
         }
         catch (Exception error)
         {
@@ -106,19 +107,21 @@ internal static partial class Steps
 
     [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
     [DynamicWindowsRuntimeCast(typeof(Microsoft.UI.Xaml.Controls.NavigationViewItem))]
-    private static async Task SidebarAsync(ResourceDictionary app, Report report)
+    private static async Task SidebarAsync(bool isPaintedItself, Report report)
     {
-        var window = new SidebarWindow(app);
+        var name = isPaintedItself ? "itself" : "app";
+        report.Note("sidebar", $"its colours are given to the {name}");
+        var window = new SidebarWindow(isPaintedItself);
         window.AppWindow.MoveAndResize(Area);
         window.Activate();
         Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
         await Task.Delay(1500);
-        await PictureAsync(report, "7-sidebar.png");
+        await PictureAsync(report, $"7-sidebar-{name}.png");
         var second = (FrameworkElement)window.Sidebar.MenuItems[1];
         var (x, y) = Middle(window, second);
         var pane = ColourAt(x, y + Scaled(window, 150));
         report.Check("the sidebar's own colour", IsNear(pane, SidebarWindow.Colors.Pane), $"{pane}");
-        window.Repaint(SidebarWindow.Colors.Other);
+        SidebarWindow.Repaint(SidebarWindow.Colors.Other);
         await Task.Delay(300);
         pane = ColourAt(x, y + Scaled(window, 150));
         report.Check("changing the brush repaints it", IsNear(pane, SidebarWindow.Colors.Other), $"{pane}");
@@ -138,21 +141,26 @@ internal static partial class Steps
         await Task.Delay(400);
         var focused = FocusManager.GetFocusedElement(window.Content.XamlRoot) as FrameworkElement;
         report.Check("an arrow key only moves", window.Changes == 1 && focused != second, $"{window.Changes} changes, on {(focused as Microsoft.UI.Xaml.Controls.NavigationViewItem)?.Content}");
-        await PictureAsync(report, "8-light.png");
+        await PictureAsync(report, $"8-light-{name}.png");
 
         window.Root.FlowDirection = FlowDirection.RightToLeft;
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        SetWindowLongPtrW(handle, ExtendedStyle, GetWindowLongPtrW(handle, ExtendedStyle) | LayoutRightToLeft);
         await Task.Delay(500);
-        await PictureAsync(report, "9-right-to-left.png");
+        var (mirrored, _) = Middle(window, second);
+        report.Note("right to left", $"title bar insets {window.AppWindow.TitleBar.LeftInset} and {window.AppWindow.TitleBar.RightInset}, the item at {mirrored}");
+        await PictureAsync(report, $"9-right-to-left-{name}.png");
         window.Root.FlowDirection = FlowDirection.LeftToRight;
+        SetWindowLongPtrW(handle, ExtendedStyle, GetWindowLongPtrW(handle, ExtendedStyle) & ~LayoutRightToLeft);
         window.AppWindow.Resize(new SizeInt32(700, 600));
         await Task.Delay(800);
         report.Note("a narrow window", $"{window.Sidebar.DisplayMode}");
-        await PictureAsync(report, "10-narrow.png");
+        await PictureAsync(report, $"10-narrow-{name}.png");
 
         SetContrast(true);
         await Task.Delay(3000);
         report.Check("a contrast theme is noticed", window.ContrastChanges > 0 && window.IsContrast, $"{window.ContrastChanges} times, text {window.ContrastText}");
-        await PictureAsync(report, "11-contrast.png");
+        await PictureAsync(report, $"11-contrast-{name}.png");
         SetContrast(false);
         await Task.Delay(2000);
         report.Check("and its end", !window.IsContrast, $"{window.ContrastChanges} times");
@@ -202,6 +210,15 @@ internal static partial class Steps
         public int X;
         public int Y;
     }
+
+    private const int ExtendedStyle = -20;
+    private const nint LayoutRightToLeft = 0x400000;
+
+    [LibraryImport("user32")]
+    private static partial nint GetWindowLongPtrW(nint window, int index);
+
+    [LibraryImport("user32")]
+    private static partial nint SetWindowLongPtrW(nint window, int index, nint value);
 
     private unsafe struct Contrast
     {

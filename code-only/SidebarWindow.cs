@@ -16,30 +16,37 @@ internal sealed partial class SidebarWindow : Window
     private const string Ring = "F1 M 12 1 A 11 11 0 0 1 12 23 A 11 11 0 0 1 12 1 Z M 12 4 A 8 8 0 0 0 12 20 A 8 8 0 0 0 12 4 Z";
     private const string Dot = "F1 M 18 18 L 24 18 L 24 24 L 18 24 Z";
 
-    private readonly SolidColorBrush _pane = new(Colors.Pane);
-    private readonly SolidColorBrush _text = new(Colors.Text);
+    private static readonly SolidColorBrush Pane = new();
+    private static readonly SolidColorBrush ItemText = new(Colors.Text);
+
     private readonly ThemeSettings _settings;
     private readonly UISettings _windows = new();
 
-    public SidebarWindow(ResourceDictionary app)
+    /// <summary>Our colours under WinUI's names, for the whole app or for one control.</summary>
+    public static void Paint(ResourceDictionary owner)
     {
         foreach (var theme in (string[])["Light", "Default"])
         {
-            app.ThemeDictionaries[theme] = new ResourceDictionary
+            owner.ThemeDictionaries[theme] = new ResourceDictionary
             {
-                ["NavigationViewDefaultPaneBackground"] = _pane,
-                ["NavigationViewExpandedPaneBackground"] = _pane,
-                ["NavigationViewItemForeground"] = _text,
-                ["NavigationViewItemForegroundSelected"] = _text,
+                ["NavigationViewDefaultPaneBackground"] = Pane,
+                ["NavigationViewExpandedPaneBackground"] = Pane,
+                ["NavigationViewItemForeground"] = ItemText,
+                ["NavigationViewItemForegroundSelected"] = ItemText,
             };
         }
+    }
+
+    public SidebarWindow(bool isPaintedItself)
+    {
+        Pane.Color = Colors.Pane;
         ExtendsContentIntoTitleBar = true;
         Words = new TextBlock { Text = "Hamburgefonstiv", FontSize = 40, FontFamily = new FontFamily("ms-appx:///Fonts/Pacifico-Regular.ttf#Pacifico") };
         Plain = new TextBlock { Text = "Hamburgefonstiv", FontSize = 40 };
         Page = new ContentControl { Content = new StackPanel { Padding = new Thickness(40), Children = { Words, Plain } } };
         Sidebar = new NavigationView
         {
-            PaneTitle = "Sample",
+            IsPaneToggleButtonVisible = false,
             IsSettingsVisible = false,
             IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             SelectionFollowsFocus = NavigationViewSelectionFollowsFocus.Disabled,
@@ -48,13 +55,26 @@ internal sealed partial class SidebarWindow : Window
             FooterMenuItems = { Item("Last", Dot) },
         };
         Sidebar.SelectionChanged += (_, _) => Changes++;
-        Root = new Grid { RequestedTheme = ElementTheme.Dark, Children = { Sidebar } };
+        if (isPaintedItself) Paint(Sidebar.Resources);
+        Bar = new TitleBar { Title = "Sample", IsPaneToggleButtonVisible = true };
+        Bar.PaneToggleRequested += (_, _) => Sidebar.IsPaneOpen = !Sidebar.IsPaneOpen;
+        Root = new Grid
+        {
+            RequestedTheme = ElementTheme.Dark,
+            Background = new SolidColorBrush(Colors.Text),
+            RowDefinitions = { new() { Height = GridLength.Auto }, new() },
+            Children = { Bar, Sidebar },
+        };
+        Grid.SetRow(Sidebar, 1);
         Content = Root;
+        SetTitleBar(Bar);
         _settings = ThemeSettings.CreateForWindowId(AppWindow.Id);
         _settings.Changed += (_, _) => ContrastChanges++;
     }
 
     public Grid Root { get; }
+
+    public TitleBar Bar { get; }
 
     public NavigationView Sidebar { get; }
 
@@ -72,7 +92,7 @@ internal sealed partial class SidebarWindow : Window
 
     public Color ContrastText => _windows.UIElementColor(UIElementType.WindowText);
 
-    public void Repaint(Color pane) => _pane.Color = pane;
+    public static void Repaint(Color pane) => Pane.Color = pane;
 
     [DynamicWindowsRuntimeCast(typeof(Geometry))]
     private static NavigationViewItem Item(string name, string drawing) => new()
