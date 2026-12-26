@@ -58,27 +58,32 @@ jobs:
       - name: Read the secret as another user
         shell: pwsh
         run: |
-          $file = 'C:\Users\Public\secret.bin'
-          Copy-Item out/report/secret.bin $file
+          $folder = 'C:\secrets'
+          New-Item -ItemType Directory $folder | Out-Null
+          icacls $folder /grant '*S-1-1-0:(OI)(CI)F' /q | Out-Null
+          Copy-Item out/report/secret.bin $folder
+          Remove-Item out/report/secret.bin
           @'
+          param($answer)
           Add-Type -AssemblyName System.Security
-          try { $open = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('C:\Users\Public\secret.bin'), $null, 'CurrentUser'); $said = "read $($open.Length) bytes" }
-          catch { $said = 'refused' }
-          [IO.File]::WriteAllText("C:\Users\Public\$env:USERNAME.txt", $said)
-          '@ | Set-Content C:\Users\Public\read.ps1
+          $data = [Security.Cryptography.ProtectedData]
+          try { $own = $data::Unprotect($data::Protect([byte[]](1, 2, 3), $null, 'CurrentUser'), $null, 'CurrentUser').Length } catch { $own = $_.Exception.InnerException.Message }
+          try { $open = "read $($data::Unprotect([IO.File]::ReadAllBytes('C:\secrets\secret.bin'), $null, 'CurrentUser').Length) bytes" }
+          catch [Security.Cryptography.CryptographicException] { $open = 'refused' }
+          [IO.File]::WriteAllText($answer, "own $own bytes, the secret $open")
+          '@ | Set-Content $folder/read.ps1
           $password = "Aa1!$([guid]::NewGuid())"
           Write-Output "::add-mask::$password"
           $secure = ConvertTo-SecureString $password -AsPlainText -Force
           New-LocalUser other -Password $secure | Out-Null
           Add-LocalGroupMember -SID S-1-5-32-545 -Member other -ErrorAction SilentlyContinue
-          $words = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\Users\Public\read.ps1'
-          Start-Process powershell.exe $words -Wait
-          Start-Process powershell.exe $words -Wait -WorkingDirectory C:\Users\Public -Credential ([pscredential]::new('other', $secure))
-          $mine = Get-Content "C:\Users\Public\$env:USERNAME.txt"
-          $theirs = Get-Content C:\Users\Public\other.txt
-          "- the same user: $mine; another user: $theirs" | Tee-Object -Append out/report/report.md
-          Remove-Item out/report/secret.bin
-          if ($mine -ne 'read 16 bytes' -or $theirs -ne 'refused') { exit 1 }
+          $words = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$folder\read.ps1"
+          Start-Process powershell.exe ($words + "$folder\mine.txt") -Wait
+          Start-Process powershell.exe ($words + "$folder\theirs.txt") -Wait -WorkingDirectory $folder -LoadUserProfile -Credential ([pscredential]::new('other', $secure))
+          $mine = Get-Content $folder/mine.txt
+          $theirs = Get-Content $folder/theirs.txt
+          "", "The same user: $mine. Another user: $theirs." | Tee-Object -Append out/report/report.md
+          if ($mine -ne 'own 3 bytes, the secret read 16 bytes' -or $theirs -ne 'own 3 bytes, the secret refused') { exit 1 }
 
       # A branch per machine, always one commit: pictures are easier to look at there than in a zip.
       - name: Keep the report
