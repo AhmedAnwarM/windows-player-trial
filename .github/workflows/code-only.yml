@@ -28,7 +28,7 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
-      ONLY: rate # "rate", "mode", "shop", "pad", "stage", "board", "finder", "life", "ink", "trip", "once" or "rest": that part alone; "" for all.
+      ONLY: "" # "rate", "mode", "shop", "pad", "stage", "board", "finder", "life", "ink", "trip", "once" or "rest": that part alone; "" for all.
     steps:
       - uses: actions/checkout@v5
 
