@@ -25,5 +25,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <Compile Include="../src/Trial/Screen.cs;../src/Trial/Report.cs" LinkBase="Trial" />
+    <Content Include="Fonts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

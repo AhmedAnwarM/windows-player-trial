@@ -54,6 +54,32 @@ jobs:
             exit 1
           }
 
+      # What one user encrypted, another must not be able to read.
+      - name: Read the secret as another user
+        shell: pwsh
+        run: |
+          $file = 'C:\Users\Public\secret.bin'
+          Copy-Item out/report/secret.bin $file
+          @'
+          Add-Type -AssemblyName System.Security
+          try { $open = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes('C:\Users\Public\secret.bin'), $null, 'CurrentUser'); $said = "read $($open.Length) bytes" }
+          catch { $said = 'refused' }
+          [IO.File]::WriteAllText("C:\Users\Public\$env:USERNAME.txt", $said)
+          '@ | Set-Content C:\Users\Public\read.ps1
+          $password = "Aa1!$([guid]::NewGuid())"
+          Write-Output "::add-mask::$password"
+          $secure = ConvertTo-SecureString $password -AsPlainText -Force
+          New-LocalUser other -Password $secure | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member other -ErrorAction SilentlyContinue
+          $words = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\Users\Public\read.ps1'
+          Start-Process powershell.exe $words -Wait
+          Start-Process powershell.exe $words -Wait -WorkingDirectory C:\Users\Public -Credential ([pscredential]::new('other', $secure))
+          $mine = Get-Content "C:\Users\Public\$env:USERNAME.txt"
+          $theirs = Get-Content C:\Users\Public\other.txt
+          "- the same user: $mine; another user: $theirs" | Tee-Object -Append out/report/report.md
+          Remove-Item out/report/secret.bin
+          if ($mine -ne 'read 16 bytes' -or $theirs -ne 'refused') { exit 1 }
+
       # A branch per machine, always one commit: pictures are easier to look at there than in a zip.
       - name: Keep the report
         if: always()

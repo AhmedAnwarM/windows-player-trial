@@ -43,6 +43,6 @@ public sealed partial class App : Application, IXamlMetadataProvider
         Resources.MergedDictionaries.Add(Look.Colours());
         _window = new MainWindow();
         _window.Activate();
-        if (report is not null) _ = Steps.RunAsync(_window, report);
+        if (report is not null) _ = Steps.RunAsync(_window, Resources, report);
     }
 }

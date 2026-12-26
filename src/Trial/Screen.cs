@@ -117,7 +117,7 @@ internal static partial class Screen
 
     [LibraryImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetCursorPos(int x, int y);
+    public static partial bool SetCursorPos(int x, int y);
 
     [LibraryImport("user32")]
     private static partial void mouse_event(uint flags, int x, int y, uint data, nuint extra);

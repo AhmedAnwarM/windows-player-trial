@@ -14,7 +14,7 @@ internal static partial class Steps
 {
     private static readonly RectInt32 Area = new(20, 20, 960, 600);
 
-    public static async Task RunAsync(MainWindow window, Report report)
+    public static async Task RunAsync(MainWindow window, ResourceDictionary app, Report report)
     {
         try
         {
@@ -22,6 +22,8 @@ internal static partial class Steps
             Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
             await Task.Delay(1500);
             await LookAsync(window, report);
+            Protect(report);
+            await SidebarAsync(app, report);
         }
         catch (Exception error)
         {
@@ -81,11 +83,98 @@ internal static partial class Steps
         await PictureAsync(report, "6-keyboard.png");
     }
 
+    /// <summary>Encrypts, reads it back, and leaves the file for the other user the workflow makes.</summary>
+    private static void Protect(Report report)
+    {
+        var secret = "a made-up secret"u8.ToArray();
+        var closed = Protection.Protect(secret);
+        File.WriteAllBytes(report.PathOf("secret.bin"), closed);
+        report.Check("encrypted for this user", closed.AsSpan().IndexOf(secret) < 0, $"{closed.Length} bytes");
+        report.Check("read back", Protection.Unprotect(closed).AsSpan().SequenceEqual(secret) && Protection.Unprotect(Protection.Protect([])).Length == 0, "also an empty one");
+        closed[^1] ^= 1;
+        var said = "";
+        try
+        {
+            Protection.Unprotect(closed);
+        }
+        catch (System.Security.Cryptography.CryptographicException error)
+        {
+            said = $"{error.HResult:X8}";
+        }
+        report.Check("a damaged one is refused", said.Length > 0, said);
+    }
+
+    [DynamicWindowsRuntimeCast(typeof(FrameworkElement))]
+    [DynamicWindowsRuntimeCast(typeof(Microsoft.UI.Xaml.Controls.NavigationViewItem))]
+    private static async Task SidebarAsync(ResourceDictionary app, Report report)
+    {
+        var window = new SidebarWindow(app);
+        window.AppWindow.MoveAndResize(Area);
+        window.Activate();
+        Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+        await Task.Delay(1500);
+        await PictureAsync(report, "7-sidebar.png");
+        var second = (FrameworkElement)window.Sidebar.MenuItems[1];
+        var (x, y) = Middle(window, second);
+        var pane = ColourAt(x, y + Scaled(window, 150));
+        report.Check("the sidebar's own colour", IsNear(pane, SidebarWindow.Colors.Pane), $"{pane}");
+        window.Repaint(SidebarWindow.Colors.Other);
+        await Task.Delay(300);
+        pane = ColourAt(x, y + Scaled(window, 150));
+        report.Check("changing the brush repaints it", IsNear(pane, SidebarWindow.Colors.Other), $"{pane}");
+        window.Root.RequestedTheme = ElementTheme.Light;
+        await Task.Delay(300);
+        pane = ColourAt(x, y + Scaled(window, 150));
+        report.Check("the same brush in the light theme", IsNear(pane, SidebarWindow.Colors.Other), $"{pane}");
+        report.Check("the packed font", Math.Abs(window.Words.ActualWidth - window.Plain.ActualWidth) > 10, $"{window.Words.ActualWidth:0} and {window.Plain.ActualWidth:0} wide");
+
+        Screen.SetCursorPos(x, y);
+        await Task.Delay(1200);
+        report.Check("nothing opens under the pointer", window.Changes == 0, $"{window.Changes} changes");
+        await Screen.ClickAsync(x, y);
+        await Task.Delay(400);
+        report.Check("a click opens it", window.Changes == 1 && ReferenceEquals(window.Sidebar.SelectedItem, second), $"{window.Changes} changes");
+        await Screen.PressAsync((char)0x28);
+        await Task.Delay(400);
+        var focused = FocusManager.GetFocusedElement(window.Content.XamlRoot) as FrameworkElement;
+        report.Check("an arrow key only moves", window.Changes == 1 && focused != second, $"{window.Changes} changes, on {(focused as Microsoft.UI.Xaml.Controls.NavigationViewItem)?.Content}");
+        await PictureAsync(report, "8-light.png");
+
+        window.Root.FlowDirection = FlowDirection.RightToLeft;
+        await Task.Delay(500);
+        await PictureAsync(report, "9-right-to-left.png");
+        window.Root.FlowDirection = FlowDirection.LeftToRight;
+        window.AppWindow.Resize(new SizeInt32(700, 600));
+        await Task.Delay(800);
+        report.Note("a narrow window", $"{window.Sidebar.DisplayMode}");
+        await PictureAsync(report, "10-narrow.png");
+
+        SetContrast(true);
+        await Task.Delay(3000);
+        report.Check("a contrast theme is noticed", window.ContrastChanges > 0 && window.IsContrast, $"{window.ContrastChanges} times, text {window.ContrastText}");
+        await PictureAsync(report, "11-contrast.png");
+        SetContrast(false);
+        await Task.Delay(2000);
+        report.Check("and its end", !window.IsContrast, $"{window.ContrastChanges} times");
+        window.Close();
+    }
+
+    private static unsafe void SetContrast(bool isOn)
+    {
+        const uint Set = 0x43;
+        var contrast = new Contrast { Size = (uint)sizeof(Contrast), Flags = isOn ? 1u : 0u };
+        fixed (char* scheme = "High Contrast Black")
+        {
+            contrast.Scheme = scheme;
+            SystemParametersInfoW(Set, contrast.Size, &contrast, 2);
+        }
+    }
+
     private static Task PictureAsync(Report report, string name) => Screen.Take(Area).SaveAsync(report.PathOf(name));
 
-    private static int Scaled(MainWindow window, double length) => (int)(length * window.Content.XamlRoot.RasterizationScale);
+    private static int Scaled(Window window, double length) => (int)(length * window.Content.XamlRoot.RasterizationScale);
 
-    private static (int X, int Y) Middle(MainWindow window, FrameworkElement element)
+    private static (int X, int Y) Middle(Window window, FrameworkElement element)
     {
         var point = element.TransformToVisual(null).TransformPoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
         var corner = new Place();
@@ -113,6 +202,17 @@ internal static partial class Steps
         public int X;
         public int Y;
     }
+
+    private unsafe struct Contrast
+    {
+        public uint Size;
+        public uint Flags;
+        public char* Scheme;
+    }
+
+    [LibraryImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool SystemParametersInfoW(uint action, uint size, Contrast* contrast, uint saved);
 
     /// <summary>Turns a place in a window into a place on the screen.</summary>
     [LibraryImport("user32")]
