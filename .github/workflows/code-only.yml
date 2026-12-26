@@ -28,7 +28,7 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
-      ONLY: once # "stage", "board", "finder", "life", "ink", "trip" or "once": that part alone; "" for all.
+      ONLY: rest # "stage", "board", "finder", "life", "ink", "trip", "once" or "rest": that part alone; "" for all.
     steps:
       - uses: actions/checkout@v5
 

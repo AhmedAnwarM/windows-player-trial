@@ -39,6 +39,11 @@ internal static partial class Steps
                 await TripAsync(report);
                 return;
             }
+            if (Environment.GetEnvironmentVariable("ONLY") == "rest")
+            {
+                await RestAsync(report);
+                return;
+            }
             if (Environment.GetEnvironmentVariable("ONLY") == "once")
             {
                 await OnceAsync(window, report);
