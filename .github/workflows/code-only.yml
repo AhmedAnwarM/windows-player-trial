@@ -28,7 +28,7 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
       DOTNET_NOLOGO: 1
-      ONLY: stage # Empty: every part.
+      ONLY: "" # "stage": that part alone.
     steps:
       - uses: actions/checkout@v5
 
