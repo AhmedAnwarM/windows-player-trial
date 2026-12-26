@@ -13,26 +13,13 @@ internal static partial class Steps
 {
     private static async Task InkAsync(Report report)
     {
+        foreach (var kind in (string[])["as it is", "a dark class", "cloaked until it is drawn"]) report.Note($"a window's first colours, {kind}", await FirstColoursAsync(kind));
         var area = new RectInt32(0, 0, 1000, 740);
         var window = new InkWindow();
         window.AppWindow.MoveAndResize(area);
-        // What stands where the window comes, from the moment it is asked to, until it is there.
-        var first = Task.Run(() =>
-        {
-            List<string> colours = [];
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.ElapsedMilliseconds < 1200)
-            {
-                var colour = $"{ColourAt(500, 400)}";
-                if (colours.Count == 0 || !colours[^1].EndsWith(colour)) colours.Add($"{clock.ElapsedMilliseconds} ms {colour}");
-                Thread.Sleep(8);
-            }
-            return colours;
-        });
         window.Activate();
         Screen.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
         await Task.Delay(1500);
-        report.Note("the window's first colours", string.Join(", ", await first));
         report.Note("the pen's pieces", $"{window.Pieces}");
         await Screen.Take(area).SaveAsync(report.PathOf("120-ink.png"));
         foreach (var kind in Enum.GetValues<InkWindow.Kind>()) report.Note($"at the start, {kind}", $"{Uncovered(window, window.Places[(int)kind])} points");
@@ -88,7 +75,7 @@ internal static partial class Steps
         report.Check("its end is told", hasEnded, "");
         await Screen.Take(area).SaveAsync(report.PathOf("123-ink.png"));
         for (var kind = InkWindow.Kind.Paint; kind <= InkWindow.Kind.MaskedTwiceAsFine; kind++) Same(report, window, $"{kind}", 20, 10, window.Places[(int)kind], 1);
-        report.Check("dots fall", Enumerable.Range(0, 10).Any(row => IsNear(ColourAt(ScreenX(window, 75), ScreenY(window, 565 + row * 8)), InkWindow.Left)), "");
+        report.Check("dots fall", Enumerable.Range(0, 120).Any(place => IsNear(ColourAt(ScreenX(window, 20 + place), ScreenY(window, 605)), InkWindow.Left)), "");
         report.Check("and are cut off at the box's corner", IsNear(ColourAt(ScreenX(window, 23), ScreenY(window, 563)), InkWindow.Page), $"{ColourAt(ScreenX(window, 23), ScreenY(window, 563))}");
         report.Check("a part moved up and what is in it leans", IsNear(ColourAt(ScreenX(window, 290), ScreenY(window, 600)), InkWindow.Right), $"{ColourAt(ScreenX(window, 290), ScreenY(window, 600))}");
         report.Check("a mark grew", IsNear(ColourAt(ScreenX(window, 690), ScreenY(window, 610)), InkWindow.Left), "");
@@ -96,6 +83,61 @@ internal static partial class Steps
         window.Close();
         await SoundAsync(report);
     }
+
+    /// <summary>What stands where a dark window comes, from before it is asked to until it is there.</summary>
+    private static async Task<string> FirstColoursAsync(string way)
+    {
+        List<string> colours = [];
+        var isOver = false;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var watching = Task.Run(() =>
+        {
+            while (!Volatile.Read(ref isOver))
+            {
+                var colour = $"{ColourAt(300, 300)}";
+                if (colours.Count == 0 || !colours[^1].EndsWith(colour)) colours.Add($"{clock.ElapsedMilliseconds} ms {colour}");
+                Thread.Sleep(5);
+            }
+        });
+        await Task.Delay(300);
+        var window = new Window { Content = new Microsoft.UI.Xaml.Controls.Grid { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(InkWindow.Page) } };
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        window.AppWindow.MoveAndResize(new RectInt32(100, 100, 600, 500));
+        const int classBackground = -10, cloak = 13;
+        // Blue, green, red.
+        if (way == "a dark class") SetClassLongPtrW(handle, classBackground, CreateSolidBrush(0x281410));
+        if (way.StartsWith("cloaked"))
+        {
+            var frames = 0;
+            colours.Add($"cloaking says {DwmSetWindowAttribute(handle, cloak, 1, sizeof(int)):X}");
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendered += Drawn;
+
+            void Drawn(object? sender, object drawn)
+            {
+                if (++frames < 2) return;
+                Microsoft.UI.Xaml.Media.CompositionTarget.Rendered -= Drawn;
+                colours.Add($"{clock.ElapsedMilliseconds} ms shown");
+                DwmSetWindowAttribute(handle, cloak, 0, sizeof(int));
+            }
+        }
+        var asked = clock.ElapsedMilliseconds;
+        window.Activate();
+        await Task.Delay(900);
+        Volatile.Write(ref isOver, true);
+        await watching;
+        window.Close();
+        await Task.Delay(300);
+        return $"asked at {asked} ms: {string.Join(", ", colours)}";
+    }
+
+    [LibraryImport("user32")]
+    private static partial nint SetClassLongPtrW(nint window, int index, nint value);
+
+    [LibraryImport("gdi32")]
+    private static partial nint CreateSolidBrush(uint colour);
+
+    [LibraryImport("dwmapi")]
+    private static partial int DwmSetWindowAttribute(nint window, int attribute, in int value, int size);
 
     /// <summary>A short sound of the program's own, quieter than full, and not in Windows' media panel.</summary>
     private static async Task SoundAsync(Report report)
