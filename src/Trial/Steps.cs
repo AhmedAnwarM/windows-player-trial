@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Microsoft.Graphics.Display;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using PlayerTrial.Player;
@@ -127,6 +128,37 @@ internal sealed class Steps(MainWindow window, Report report)
         await Task.Delay(800);
     }
 
+    /// <summary>
+    /// What Windows says about the window's screen, and whether mpv's picture in the panel can change to HDR and back while it plays. A
+    /// hosted machine has no HDR screen, so how it looks there says nothing.
+    /// </summary>
+    private async Task ScreenColoursAsync()
+    {
+        using var screen = DisplayInformation.CreateForWindowId(window.PicturePanel.XamlRoot.ContentIslandEnvironment.AppWindowId);
+        screen.AdvancedColorInfoChanged += (_, _) => report.Note("the screen's colours changed", "");
+        var light = screen.GetAdvancedColorInfo();
+        report.Note("the screen's colours", $"{light.CurrentAdvancedColorKind}, {light.MinLuminanceInNits} to {light.MaxLuminanceInNits} nits, white at {light.SdrWhiteLevelInNits}; HDR possible: {light.IsAdvancedColorKindAvailable(DisplayAdvancedColorKind.HighDynamicRange)}");
+        report.Note("drawn in", await DrawnInAsync());
+        await SetAsync(("target-colorspace-hint", "yes"), ("target-peak", "800"));
+        report.Check("the picture changes to HDR", await BecomesAsync("video-target-params/gamma", "pq") && Picture().Lit() > 0.3, await DrawnInAsync());
+        await SaveAsync("film-hdr");
+        await SetAsync(("target-peak", "auto"));
+        await PlayAsync("channel.ts", "an ordinary title after it");
+        report.Check("an ordinary title is ordinary there", await ReadAsync("video-target-params/gamma") is not null and not "pq" && Picture().Lit() > 0.5, await DrawnInAsync());
+        await PlayAsync("film.mkv", "the film again");
+        await SetAsync(("target-peak", "auto"), ("target-colorspace-hint", "no"));
+        await Task.Delay(800);
+        report.Check("and back", await ReadAsync("video-target-params/gamma") is not null and not "pq" && Picture().Lit() > 0.3, await DrawnInAsync());
+
+        async Task<string> DrawnInAsync() => $"{await ReadAsync("video-target-params/gamma")}, {await ReadAsync("video-target-params/primaries")}, up to {await ReadAsync("video-target-params/max-luma")} nits, {await ReadAsync("video-target-params/pixelformat")}";
+
+        async Task SetAsync(params (string Name, string Value)[] options)
+        {
+            foreach (var (name, value) in options) window.Player.Command("set", name, value);
+            await Task.Delay(700);
+        }
+    }
+
     private async Task FilmAsync()
     {
         await PlayAsync("film.mkv", "a film (HEVC 10-bit HDR, E-AC-3 5.1)");
@@ -134,6 +166,7 @@ internal sealed class Steps(MainWindow window, Report report)
         await SaveAsync("film");
         report.Check("the film's picture", Picture().Lit() > 0.5, $"{await ReadAsync("video-params/pixelformat")}, {await ReadAsync("video-params/gamma")}, decoder {await ReadAsync("hwdec-current")}, {await ReadAsync("frame-drop-count")} frames dropped");
         report.Check("the film's sound", await ReadAsync("audio-codec-name") == "eac3", $"{await ReadAsync("audio-codec-name")}, {await ReadAsync("audio-params/channel-count")} channels, {await ReadAsync("track-list/count")} tracks");
+        await ScreenColoursAsync();
         await CopiesAsync("the film");
         await SoundAsync();
         window.Player.Command("set", "aid", "2");
